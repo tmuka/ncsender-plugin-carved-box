@@ -110,7 +110,9 @@ function allowed(set, half, p) {
 // A filled compartment's: down to its bed, then only in its slots and holes.
 function jewelAllowed(comp, c, rb, px, py, d, eps, onlyDetail) {
   const J = comp.jewel.o, zb = comp.top + J.bed, qx = px - c.dx, qy = py - c.dy;
-  if (!onlyDetail && shapeDistance(c.shape, -rb, qx, qy) <= eps && d <= zb + eps) return true;
+  // (Rounded floor corners on the bed: the box's bit stays the radius off its wall for the last of it.)
+  const rc = c.cove ? comp.jewel.rc : 0;
+  if (!onlyDetail && shapeDistance(c.shape, -rb, qx, qy) <= eps && d <= zb + eps && (d <= zb - rc + eps || shapeDistance(c.shape, -rc - rb, qx, qy) <= eps)) return true;
   if ((c.slots || []).some((s) => shapeDistance({ kind: 'rect', hx: s.hx, hy: s.hy, cr: Math.min(s.hx, s.hy) }, -rb, qx - s.x, qy - s.y) <= 0.005 && d <= zb + J.slotDepth + 0.005)) return true;
   // (A hole the bit's size: helixed down round a 0.05 mm circle.)
   return (c.holes || []).some((h) => Math.hypot(qx - h.x, qy - h.y) <= Math.max(0.05, J.holeDiameter / 2 - rb) + 0.005 && d <= zb + J.holeDepth + 0.005);
@@ -1941,11 +1943,44 @@ test('ring slots and stud holes: a bed in each filled compartment, slots and hol
       if (k === 'studs') assert.ok(c.holes.length > 0 && !c.slots.length);
       if (k === 'both') assert.ok(c.slots.length > 0 && c.holes.length > 0);
     });
-    // An open one's floor corners still rounded, a filled one's not.
+    // An open one's floor corners still rounded; a filled one's bed (3 mm) too shallow for the cove.
     if (input.corners) assert.equal(plan.corners.base.length, 1);
     jewelReached(plan, base, pts, plan.o.bit / 2);
     assert.ok(plan.notes.some((n) => /ring slot|stud hole/.test(n) && /lid\'s underside|lid.s underside/.test(n)), plan.notes.join('|'));
   }
+});
+
+test('ring slots and stud holes: Floor Corners round the bed too, when it\'s deep enough', () => {
+  const CF = { toolNumber: 8, feed: 1200, plunge: 300, rpm: 16000, doc: 1.5 };
+  const corners = { diameter: 6.35, radius: 3.175 };
+  for (const input of [
+    { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 3.175, corners, compartments: { rows: 2, cols: 2, thickness: 6, fills: ['rings', 'open', 'studs', 'both'], jewel: { bed: 6.35, holeDepth: 6 } } },
+    { shape: 'circle', diameter: 130, stock: 19.05, bit: 3.175, corners, compartments: { layout: 'wedges', sections: 3, thickness: 6, fills: ['rings', 'open', 'studs'], jewel: { bed: 5 } } }]) {
+    const { plan, pts } = check(input);
+    const comp = plan.compartments, base = plan.halves.find((h) => h.name === 'base');
+    assert.equal(plan.corners.base.length, comp.cells.length, plan.notes.join('|'));
+    comp.cells.forEach((c) => {
+      if (!c.fill) return;
+      assert.ok(c.cove);
+      // The slots and holes on the bed's flat, clear of the cove.
+      for (const sl of c.slots) for (const e of [1, -1]) {
+        const [tx, ty] = sl.hx >= sl.hy ? [sl.x + e * sl.hx, sl.y] : [sl.x, sl.y + e * sl.hy];
+        assert.ok(shapeDistance(c.shape, 0, tx, ty) <= -corners.radius + 1e-6, 'a slot into the cove');
+      }
+      for (const h of c.holes) assert.ok(shapeDistance(c.shape, 0, h.x, h.y) <= -(corners.radius + comp.jewel.o.holeDiameter / 2) + 1e-6);
+    });
+    jewelReached(plan, base, pts, plan.o.bit / 2);
+    const g = boxProgram(plan, Object.assign({}, FEEDS, { corners: CF }), 'corners').gcode;
+    const cp = simulate(g).filter((p) => p.z < 0);
+    for (const k of plan.corners.base) assert.ok(cp.some((p) => Math.abs(p.z - (k.z0 - k.depth)) < 1e-6 && Math.abs(shapeDistance(k.shape, k.t, p.x - base.at.x - k.dx, p.y - base.at.y - k.dy)) < 0.03), k.what + ' not down to the floor');
+    const bedZ = -plan.faces.base - comp.top - comp.jewel.o.bed;
+    assert.ok(plan.corners.base.filter((k) => /bed/.test(k.what)).every((k) => Math.abs(k.z0 - k.depth - bedZ) < 1e-9));
+  }
+  // A bed shallower than the cove: left square, and said.
+  const sq = boxPlan({ shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 3.175, corners, compartments: { rows: 1, cols: 2, thickness: 6, fills: ['rings', 'open'], jewel: { bed: 3 } } });
+  assert.deepEqual(sq.problems, []);
+  assert.equal(sq.corners.base.length, 1);
+  assert.ok(sq.notes.some((n) => /square floor corners/.test(n) && /Bed Depth/.test(n)), sq.notes.join('|'));
 });
 
 test('a Detail Bit: the ring slots and stud holes after a tool change, with the smaller bit', () => {

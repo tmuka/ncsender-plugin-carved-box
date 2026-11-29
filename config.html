@@ -727,7 +727,7 @@
         <li><b>Uneven sizes:</b> type each one's share. <b>Column Sizes</b> of 1 2 1 makes the middle column twice as wide as the other two; <b>Row Sizes</b> of 2 1 makes the front row twice as deep as the back. <b>Section Sizes</b> go round counterclockwise from the first divider: 1 2 1 makes a half and two quarters, and 3 1 makes three quarters and one quarter. Typing them sets the Rows, Columns or Sections to how many numbers you typed. Empty: all the same.</li>
         <li><b>Divider Thickness:</b> 1/4" (6 mm) is sturdy in wood; under 2.5 mm can split along the grain. <b>Divider Height</b> is from the floor. Empty is full height, just under the lid's lip; lower makes small compartments easier to reach into.</li>
         <li>The note under the card gives each compartment's size, or each section's angle. Each one has to be wider than the bit; if one isn't, a problem says so.</li>
-        <li>With <b>Floor Corners</b> on, each compartment's floor is rounded. With an <b>Edges</b> Inside Rim, each compartment's top edge is chamfered or rounded along the dividers, stopping short where the edge bit would hit the wall.</li>
+        <li>With <b>Floor Corners</b> on, each compartment's floor is rounded, and a filled one's bed too when the <b>Bed Depth</b> is at least the cove's radius + 0.5 mm (its slots and holes then stay clear of the cove). With an <b>Edges</b> Inside Rim, each compartment's top edge is chamfered or rounded along the dividers, stopping short where the edge bit would hit the wall.</li>
         <li>Not with a <b>Glued-On Floor</b> or a <b>Drop-In</b> lid (the ring is cut through, so the dividers would come loose), or a <b>Nested Set</b> (the smaller boxes fill the inside).</li>
       </ul>
     </div>
@@ -3230,7 +3230,14 @@ function boxPlan(input) {
         var e = loopExtent(lp), alongX = e.maxX - e.minX >= e.maxY - e.minY;
         var u0 = alongX ? e.minX : e.minY, u1 = alongX ? e.maxX : e.maxY, v0 = alongX ? e.minY : e.minX, v1 = alongX ? e.maxY : e.maxX;
         var xy = function(u, v) { return alongX ? { x: u, y: v } : { x: v, y: u }; };
-        var inAt = function(u, v, r) { var q = xy(u, v); return shapeDistance(c.shape, 0, q.x, q.y) <= -(r + jRib); };
+        // Rounded Floor Corners: the bed's too, when its wall is tall
+        // enough and the corner bit fits; the slots and holes then stay
+        // on the bed's flat, clear of the cove.
+        var cdp = c.shape.kind === 'outline' ? c.shape.deep : c.shape.kind === 'circle' ? c.shape.r : Math.min(c.shape.hx, c.shape.hy);
+        c.cove = rc > 0 && J.bed >= rc + 0.5 - 1e-9 && cdp > cn.diameter / 2 + 0.5 && cdp - rc > rb + 0.1;
+        if (rc > 0 && !c.cove) notes.push('Compartment ' + (i + 1) + '\'s bed has square floor corners: ' + (J.bed < rc + 0.5 - 1e-9 ? 'the Bed Depth needs to be at least the Cove Radius + 0.5 mm (' + down2(rc + 0.5) + ' mm) to round them.' : 'it\'s too small for the corner bit.'));
+        var wallOff = c.cove ? Math.max(jRib, rc) : jRib;
+        var inAt = function(u, v, r) { var q = xy(u, v); return shapeDistance(c.shape, 0, q.x, q.y) <= -(r + wallOff); };
         var kinds = c.fill === 'both' ? ['slot', 'holes'] : c.fill === 'rings' ? ['slot'] : ['holes'];
         var pitch = c.fill === 'studs' ? J.holeSpacing : J.slotSpacing, fw = c.fill === 'studs' ? J.holeDiameter : J.slotWidth;
         var n = Math.max(1, Math.floor((v1 - v0 - 2 * jRib - fw) / pitch + 1e-9) + 1);
@@ -3257,11 +3264,11 @@ function boxPlan(input) {
         c.holes = holes;
         var want = c.fill === 'rings' ? 'ring slots' : c.fill === 'studs' ? 'stud holes' : 'slots and holes';
         if (c.fill === 'both' && slots.length + holes.length > 0 && !(slots.length && holes.length)) notes.push('Compartment ' + (i + 1) + ' has room only for ' + (slots.length ? 'ring slots' : 'stud holes') + ', not both: make it bigger, or the Slot Spacing smaller.');
-        need(slots.length + holes.length > 0, 'Compartment ' + (i + 1) + ' is too small for ' + want + ': ' + (c.fill === 'studs' ? 'a hole needs 3 mm of wood round it' : 'a slot needs to be ' + jMinSlot + ' mm long, 3 mm from the walls') + '. Make it bigger, or pick another Fill');
+        need(slots.length + holes.length > 0, 'Compartment ' + (i + 1) + ' is too small for ' + want + ': ' + (c.fill === 'studs' ? 'a hole needs ' + down2(wallOff) + ' mm of wood round it' : 'a slot needs to be ' + jMinSlot + ' mm long, ' + down2(wallOff) + ' mm from the walls') + (c.cove ? ' (clear of the rounded floor corners)' : '') + '. Make it bigger, or pick another Fill');
       });
       var jF = cells.filter(function(c) { return c.fill; });
       var jNs = jF.reduce(function(a, c) { return a + (c.slots || []).length; }, 0), jNh = jF.reduce(function(a, c) { return a + (c.holes || []).length; }, 0);
-      comp.jewel = { o: J, bit: jBit, own: J.bit > 0, slots: jNs, holes: jNh, room: null, floorAt: cDepth - cTop - J.bed };
+      comp.jewel = { o: J, bit: jBit, own: J.bit > 0, slots: jNs, holes: jNh, room: null, floorAt: cDepth - cTop - J.bed, rc: rc };
     }
     // The Inside Rim on the dividers: each compartment's top edge (as the
     // box's bit cuts it), only where the edge bit stays clear of the box's
@@ -3335,9 +3342,11 @@ function boxPlan(input) {
       need(!cTight, 'Corners: ' + (cTight === 1 ? 'a compartment is' : cTight + ' compartments are') + ' too small for the corner bit, or for the box\'s bit to clear the floor inside the rounded corners');
       var cFloorZ = -faces.base - cDepth;
       cornerAt.base = cells.map(function(c, i) {
-        if (c.fill) return null;
+        if (c.fill && !c.cove) return null;
+        // A filled one: its bed's floor, not the box's.
+        var fz = c.fill ? -faces.base - comp.top - comp.jewel.o.bed : cFloorZ;
         return { op: 'corner', shape: c.shape.kind === 'rect' ? Object.assign({}, c.shape, { cr: Math.max(c.shape.cr, rb) }) : c.shape, t: -cn.diameter / 2, dx: c.dx, dy: c.dy,
-          z0: cFloorZ + rc, depth: rc, what: 'floor corners rounded, compartment ' + (i + 1) };
+          z0: fz + rc, depth: rc, what: 'floor corners rounded, compartment ' + (i + 1) + (c.fill ? '\'s bed' : '') };
       }).filter(Boolean);
     }
   }
@@ -3496,7 +3505,9 @@ function boxPlan(input) {
           if (c.fill) {
             // The bed, then its slots and holes (with the Detail Bit, after the box).
             var J = comp.jewel.o, zb = z0 - comp.top - J.bed, into = comp.jewel.own ? detailCuts.base : cuts;
-            if (J.bed > 1e-9) cuts.push({ op: 'pocket', shape: c.shape, t: 0, dx: c.dx, dy: c.dy, z0: z0 - comp.top, depth: J.bed, finish: fin, what: 'compartment ' + (i + 1) + ', down to its bed' });
+            var bc = c.cove ? rc : 0;
+            if (J.bed - bc > 1e-9) cuts.push({ op: 'pocket', shape: c.shape, t: 0, dx: c.dx, dy: c.dy, z0: z0 - comp.top, depth: J.bed - bc, finish: fin, what: 'compartment ' + (i + 1) + ', down to its bed' });
+            if (bc > 0) cuts.push({ op: 'pocket', shape: c.shape, t: -rc, dx: c.dx, dy: c.dy, z0: z0 - comp.top - (J.bed - bc), depth: rc, what: 'compartment ' + (i + 1) + ', its bed short of the corners' });
             (c.slots || []).forEach(function(sl, k) {
               into.push({ op: 'pocket', shape: { kind: 'rect', hx: sl.hx, hy: sl.hy, cr: J.slotWidth / 2 }, t: 0, dx: c.dx + sl.x, dy: c.dy + sl.y, z0: zb, depth: J.slotDepth, what: 'compartment ' + (i + 1) + ', ring slot ' + (k + 1) });
             });
