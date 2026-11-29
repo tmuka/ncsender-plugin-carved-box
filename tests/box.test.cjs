@@ -1986,3 +1986,27 @@ test('ring slots and stud holes that don\'t fit say why', () => {
   assert.match(boxPlan(Object.assign({}, rect, { length: 50, width: 30, cornerRadius: 3, compartments: { rows: 1, cols: 2, thickness: 6, fills: ['rings'] } })).problems.join(), /Compartment 1 is too small for ring slots/);
   assert.deepEqual(boxPlan(Object.assign({}, rect, { compartments: { rows: 1, cols: 2, thickness: 6, fills: ['open', 'open'] } })).compartments.jewel, undefined);
 });
+
+test('ring slots and stud holes, review fixes: the Inside Rim over a bed, fills past the last compartment, Test Fit, a drill, one kind only', () => {
+  const rect = { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 3.175, wall: 10 };
+  const edges = { bit: 'v', angle: 90, diameter: 12.7, vtip: 0, outside: 0, inside: 0, pocket: 2 };
+  // No Inside Rim on a filled compartment whose bed is above the chamfer's foot: it would groove the bed.
+  for (const bed of [0, 1]) {
+    const p = boxPlan(Object.assign({}, rect, { edges, compartments: { rows: 1, cols: 3, thickness: 6, fills: ['rings', 'open', 'studs'], jewel: { bed } } }));
+    assert.deepEqual(p.problems, []);
+    assert.deepEqual(p.edges.base.filter((e) => /compartment/.test(e.what)).map((e) => e.what).filter((w, i, a) => a.indexOf(w) === i), ['compartment 2\'s top edge']);
+    check(p);
+  }
+  // Fills past the compartments there are: nothing.
+  assert.equal(boxPlan(Object.assign({}, rect, { compartments: { rows: 1, cols: 1, thickness: 6, fills: ['open', 'open', 'open', 'rings'] } })).compartments, null);
+  assert.equal(boxPlan(Object.assign({}, rect, { compartments: { rows: 1, cols: 1, thickness: 6, fills: ['rings'] } })).compartments.cells.length, 1);
+  // The test fit leaves the fills out.
+  const tf = boxPlan(testFitInput(Object.assign({}, rect, { cornerRadius: 12, compartments: { rows: 1, cols: 1, thickness: 6, fills: ['rings'] } })));
+  assert.deepEqual(tf.problems, []);
+  assert.equal(tf.compartments, null);
+  // A drill as the Detail Bit: said.
+  assert.match(boxPlan(Object.assign({}, rect, { compartments: { rows: 1, cols: 2, thickness: 6, fills: ['rings'], jewel: { bit: 1.5875, drill: true } } })).problems.join(), /Detail Bit is a drill/);
+  // Slots & Holes with room for one row: a slot, and said.
+  const one = boxPlan(Object.assign({}, rect, { bit: 6.35, gap: 20, compartments: { rows: 3, cols: 4, thickness: 6.35, fills: Array(12).fill('both'), jewel: { bit: 1.5875, holeDiameter: 2 } } }));
+  assert.ok(one.notes.some((n) => /room only for ring slots, not both/.test(n)), one.notes.join('|'));
+});

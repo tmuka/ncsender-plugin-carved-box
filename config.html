@@ -3106,7 +3106,7 @@ function boxPlan(input) {
   // rectangles; the rest: the inside cut by the dividers' lines.
   var comp = null, cp = o.compartments;
   var cWedge = !!cp && (cp.layout ? cp.layout === 'wedges' : !rect);
-  var cFilled = !!cp && Array.isArray(cp.fills) && cp.fills.some(function(k) { return k && k !== 'open'; });
+  var cFilled = !!cp && Array.isArray(cp.fills) && cp.fills.slice(0, (cp.layout ? cp.layout === 'wedges' : !rect) ? (cp.sections || 0) + (cp.middle > 0 ? 1 : 0) : (cp.rows || 0) * (cp.cols || 0)).some(function(k) { return k === 'rings' || k === 'studs' || k === 'both'; });
   if (cp && (cWedge ? cp.sections >= 2 : cp.rows * cp.cols > 1 || cFilled)) {
     var cThick = cp.thickness, cDepth = baseH - under.base, cMinW = o.bit + 1 + 2 * fin0;
     var cFull = (rabbetHalf === 'base' ? rabbetDepth : 0) + (ed && ed.pocket > 0 ? ed.pocket : 0);
@@ -3207,6 +3207,7 @@ function boxPlan(input) {
       J = Object.assign({}, J, { slotWidth: J.slotWidth > 0 ? J.slotWidth : jBit, holeDiameter: J.holeDiameter > 0 ? J.holeDiameter : jBit });
       cells.forEach(function(c, i) { var k = cp.fills[i]; c.fill = k === 'rings' || k === 'studs' || k === 'both' ? k : null; if (c.fill) jUsed[c.fill] = true; });
       var jSlots = jUsed.rings || jUsed.both, jHoles = jUsed.studs || jUsed.both, jName = J.bit > 0 ? 'the Detail Bit' : 'the bit';
+      need(!J.drill, 'The Detail Bit is a drill: pick an end mill for the slots and holes');
       need(J.bed >= 0, 'Ring Slots and Stud Holes: Bed Depth can\'t be negative');
       need(J.bed <= cDepth - cTop + 1e-9, 'Ring Slots and Stud Holes: Bed Depth can be at most ' + down2(cDepth - cTop) + ' mm, the compartments\' depth');
       if (jSlots) {
@@ -3255,6 +3256,7 @@ function boxPlan(input) {
         c.slots = slots.map(function(s) { return { x: s.c.x, y: s.c.y, hx: alongX ? s.len / 2 + J.slotWidth / 2 : J.slotWidth / 2, hy: alongX ? J.slotWidth / 2 : s.len / 2 + J.slotWidth / 2, length: s.len + J.slotWidth }; });
         c.holes = holes;
         var want = c.fill === 'rings' ? 'ring slots' : c.fill === 'studs' ? 'stud holes' : 'slots and holes';
+        if (c.fill === 'both' && slots.length + holes.length > 0 && !(slots.length && holes.length)) notes.push('Compartment ' + (i + 1) + ' has room only for ' + (slots.length ? 'ring slots' : 'stud holes') + ', not both: make it bigger, or the Slot Spacing smaller.');
         need(slots.length + holes.length > 0, 'Compartment ' + (i + 1) + ' is too small for ' + want + ': ' + (c.fill === 'studs' ? 'a hole needs 3 mm of wood round it' : 'a slot needs to be ' + jMinSlot + ' mm long, 3 mm from the walls') + '. Make it bigger, or pick another Fill');
       });
       var jF = cells.filter(function(c) { return c.fill; });
@@ -3285,6 +3287,8 @@ function boxPlan(input) {
       };
       // (Not for a trial plan, as Auto Sizes makes: only its problems count.)
       if (!o.quick) cells.forEach(function(c, i) {
+        // (A filled one's bed stops the edge bit short: none there unless the bed is below it.)
+        if (c.fill && comp.jewel.o.bed < dD + 0.5) return;
         // The edge as cut: a rectangle's corners as round as the bit;
         // an outline's, the bit's path round it, out by its radius.
         var es = c.shape, at = 0;
@@ -3728,6 +3732,8 @@ function testFitInput(input) {
     return Object.assign({}, o, {
       diameter: 2 * hf, length: k ? 2 * hf * o.length * k : 2 * hf, width: k ? 2 * hf * o.width * k : 2 * hf, flats: 2 * hf, cornerRadius: cr,
       lidHeight: null, baseHeight: null, height: null, baseLow: false, magnets: null, notch: null, corners: null, cut: 'both', grain: false, bottom: null, lidStyle: null, tray: null,
+      // (Compartments' fills left out: the test fit has no use for slots or holes.)
+      compartments: o.compartments ? Object.assign({}, o.compartments, { fills: null }) : null,
       edges: o.edges && o.edges.slope ? Object.assign({}, o.edges, { outside: 0, inside: 0, pocket: 0 }) : null,
       floor: Math.max(1, B.base - deep), top: Math.max(1, B.base - deep)
     });
@@ -4489,7 +4495,7 @@ function boxProgram(plan, f, only) {
       about: mg && 'Magnets: ' + plan.magnetAt.length + ' holes ' + mm3(mg.diameter) + unit + ' wide, ' + mm3(mg.depth) + unit + ' deep, both halves' },
     { key: 'detail', name: 'Ring slots and stud holes', one: 'detail', f: f.detail, d: jw && jw.bit,
       bit: jw && 'a ' + mm3(jw.bit) + unit + ' bit',
-      about: jw && 'Ring slots ' + mm3(jw.o.slotWidth) + unit + ' wide, ' + mm3(jw.o.slotDepth) + unit + ' deep; stud holes ' + mm3(jw.o.holeDiameter) + unit + ' wide' },
+      about: jw && [jw.slots ? jw.slots + ' ring slots ' + mm3(jw.o.slotWidth) + unit + ' wide, ' + mm3(jw.o.slotDepth) + unit + ' deep' : '', jw.holes ? jw.holes + ' stud holes ' + mm3(jw.o.holeDiameter) + unit + ' wide, ' + mm3(jw.o.holeDepth) + unit + ' deep' : ''].filter(Boolean).join('; ') },
     { key: 'corners', name: 'Corners', one: 'corner', cuts: plan.corners, f: f.corners,
       bit: co && 'a ' + mm3(co.diameter) + unit + (2 * co.radius >= co.diameter - 1e-9 ? ' ball bit' : ' bowl bit, ' + mm3(co.radius) + unit + ' corners'),
       about: co && 'Floor corners rounded ' + mm3(co.radius) + unit },
@@ -4902,7 +4908,23 @@ if (typeof module !== 'undefined' && module.exports) {
     if (v.cut === 'bottom' && !v.botOn) v.cut = 'both';
     v.edgesOn = $('cb-edges-on').checked; v.edgeTool = $('cb-etool').value; v.slope = $('cb-slope').checked;
     v.cornersOn = $('cb-corners-on').checked; v.cornerTool = $('cb-ctool').value; v.magTool = $('cb-mtool').value;
-    v.jewelTool = $('cb-jtool').value; v.compFills = state.fills.slice(); v.compPick = state.pick;
+    v.jewelTool = $('cb-jtool').value;
+    // The fills follow their compartments: a grid's kept by row and column
+    // when Rows or Columns change; else (wedges, or another layout) all Open.
+    var fs = { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), n: Math.round(v.compSections), mid: v.compMiddle > 0 };
+    var was = state.fillShape;
+    if (was && isFinite(fs.rows + fs.cols + fs.n) && (was.layout !== fs.layout || was.rows !== fs.rows || was.cols !== fs.cols || was.n !== fs.n || was.mid !== fs.mid)) {
+      var old = state.fills;
+      state.fills = fs.layout === 'grid' && was.layout === 'grid' ? Array.from({ length: fs.rows * fs.cols }, function (_, i) {
+        var r = Math.floor(i / fs.cols), c = i % fs.cols;
+        return r < was.rows && c < was.cols && old[r * was.cols + c] || 'open';
+      }) : [];
+      state.pick = 0;
+    }
+    if (isFinite(fs.rows + fs.cols + fs.n)) state.fillShape = fs;
+    var nFill = fs.layout === 'wedges' ? fs.n + (fs.mid ? 1 : 0) : fs.rows * fs.cols;
+    state.fills = state.fills.slice(0, Math.max(0, nFill) || 0);
+    v.compFills = state.fills.slice(); v.compPick = state.pick;
     // The finishing pass's allowance and way round: the material's.
     var fin = finishFor($('cb-material').value);
     v.finishAllow = fin.allow; v.finishDir = fin.dir;
@@ -4964,7 +4986,7 @@ if (typeof module !== 'undefined' && module.exports) {
       magnets: v.magOn ? { count: Math.round(v.magCount), diameter: v.magDiameter, depth: v.magDepth, bit: magnetsInBox(v) ? toolEntry(v.magTool).mm : null, drill: magnetsInBox(v) && toolEntry(v.magTool).type === 'drill' } : null,
       notch: v.notchOn ? { width: v.notchWidth, depth: v.notchDepth, count: v.notchCount, angle: v.notchAngle } : null,
       compartments: v.compOn && !v.nestOn ? { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), sections: Math.round(v.compSections), angle: v.compAngle, middle: v.compMiddle, thickness: v.compThick, height: v.compHeight, rowSizes: v.compRowSizes, colSizes: v.compColSizes, sizes: v.compSizes,
-        fills: v.compFills, jewel: { slotWidth: v.slotWidth, slotSpacing: v.slotSpacing, slotDepth: v.slotDepth, holeDiameter: v.holeDiameter, holeSpacing: v.holeSpacing, holeDepth: v.holeDepth, bed: v.bedDepth, bit: jewelInBox(v) ? toolEntry(v.jewelTool).mm : null } } : null,
+        fills: v.compFills, jewel: { slotWidth: v.slotWidth, slotSpacing: v.slotSpacing, slotDepth: v.slotDepth, holeDiameter: v.holeDiameter, holeSpacing: v.holeSpacing, holeDepth: v.holeDepth, bed: v.bedDepth, bit: jewelInBox(v) ? toolEntry(v.jewelTool).mm : null, drill: jewelInBox(v) && toolEntry(v.jewelTool).type === 'drill' } } : null,
       lipOn: v.lipOn, lipHeight: v.lipHeight, lipWidth: v.lipWidth, clearance: v.clearance,
       gap: v.gap, layout: v.layout, origin: v.origin, margin: v.margin, bit: v.bit,
       tabs: v.tabsOn ? { count: Math.round(v.tabCount), width: v.tabWidth, height: v.tabHeight } : null,
@@ -6097,7 +6119,7 @@ if (typeof module !== 'undefined' && module.exports) {
     { name: 'Trinket box, round 3\", 3 wedge compartments', v: { shape: 'circle', diameter: 76.2, compOn: true, compLayout: 'wedges', compSections: 3, compAngle: 0, edgesOn: true, edgeBit: 'v' } },
     { name: 'Keepsake box, 6\" \u00d7 4\", magnets, chamfered edges', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1, edgesOn: true, edgeBit: 'v' } },
     { name: 'Jewelry box, 7\" \u00d7 5\", 6 compartments, rounded floors', v: { shape: 'rect', length: 177.8, width: 127, cornerRadius: 12.7, compOn: true, compLayout: 'grid', compRows: 2, compCols: 3, cornersOn: true, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1 } },
-    { name: 'Ring and earring box, 6\" \u00d7 4\", ring slots, stud holes', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, compOn: true, compLayout: 'grid', compRows: 2, compCols: 2, compFills: ['rings', 'open', 'studs', 'both'], bedDepth: 6.35, holeDepth: 6.35, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1 } },
+    { name: 'Ring and earring box, 6\" \u00d7 4\", ring slots, stud holes', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, compOn: true, compLayout: 'grid', compRows: 2, compCols: 2, compRowSizes: [1, 1.4], compFills: ['rings', 'open', 'studs', 'both'], bedDepth: 6.35, holeDepth: 6.35, notchOn: true, notchCount: 1 } },
     { name: 'Valet tray box, 6\" \u00d7 4\", lid tray, magnets', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 15.875, trayOn: true, trayDepth: 6.35, trayPin: 6.35, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, edgesOn: true, edgeBit: 'v', trayEdge: 0.5 } },
     { name: 'Tea box, 8\" \u00d7 5\", 3 compartments, sloped lip', v: { shape: 'rect', length: 203.2, width: 127, cornerRadius: 15.875, compOn: true, compLayout: 'grid', compRows: 1, compCols: 3, edgesOn: true, edgeBit: 'v', slope: true, slopeHeight: null, notchOn: true, notchCount: 2 } },
     { name: 'Hexagon box, 4\", sloped lip, chamfered edges', v: { shape: 'poly', sides: 6, flats: 101.6, cornerRadius: 6.35, edgesOn: true, edgeBit: 'v', slope: true, slopeHeight: null } },
@@ -6229,7 +6251,7 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-nest-cut').value = String(saved.nestOn && saved.nestCut > 0 ? saved.nestCut : 0);
     $('cb-mag-on').checked = !!saved.magOn; $('cb-notch-on').checked = !!saved.notchOn; $('cb-comp-on').checked = !!saved.compOn;
     $('cb-tray-on').checked = !!saved.trayOn; $('cb-tray-round').checked = !!saved.trayRound;
-    state.fills = Array.isArray(saved.compFills) ? saved.compFills.slice() : []; state.pick = saved.compPick > 0 ? Math.round(saved.compPick) : 0;
+    state.fills = Array.isArray(saved.compFills) ? saved.compFills.slice() : []; state.fillShape = null; state.pick = saved.compPick > 0 ? Math.round(saved.compPick) : 0;
     if (saved.material) $('cb-material').value = saved.material;
     $('cb-style').value = saved.style || 'average';
     if (saved.flutes) $('cb-flutes').value = String(saved.flutes); else $('cb-flutes').value = '2';
@@ -6569,7 +6591,7 @@ if (typeof module !== 'undefined' && module.exports) {
     [/^Magnets: the count|even number of magnets|^Too many magnets/, 'cb-mag-n'], [/^Magnet hole depth|^Magnet holes too deep/, 'cb-mag-depth'],
     [/Lip Thickness/, 'cb-lip-w'], [/Lip Height/, 'cb-lip-h'], [/Clearance/, 'cb-clear'], [/Corner Radius|ends are too tight|Point/, 'cb-corner'],
     [/^Floor Board/, 'cb-bot-t'], [/^Locating Step/, 'cb-bot-step'], [/^Oversize/, 'cb-bot-over'], [/Glued-On Floor/, 'cb-bot-on'], [/^Height/, 'cb-height'], [/Base Floor|floor/, 'cb-floor'], [/Lid Top/, 'cb-top-t'], [/Lid Height/, 'cb-lid-h'], [/Lid Board/, 'cb-lid-stock'], [/Gap Between|Gap/, 'cb-gap'], [/Edge Margin/, 'cb-margin'],
-    [/[Tt]abs/, 'cb-tab-n'], [/Slot Width/, 'cb-slot-w'], [/Hole Diameter/, 'cb-hole-d'], [/Slot Spacing/, 'cb-slot-sp'], [/Slot Depth|^Ring Slots: they reach/, 'cb-slot-d'], [/Hole Spacing/, 'cb-hole-sp'], [/Hole Depth|^Stud Holes: they reach/, 'cb-hole-depth'], [/Bed Depth/, 'cb-bed'], [/too small for (ring slots|stud holes|slots and holes)/, 'cb-fill-pick'], [/^The Magnet Bit|than the Magnet Bit/, 'cb-mtool-row'], [/[Mm]agnet/, 'cb-mag-d'], [/[Nn]otch/, 'cb-notch-w'], [/Lead-In/, 'cb-ein'], [/Inside Rim/, 'cb-epk'], [/seam/, 'cb-eout'],
+    [/[Tt]abs/, 'cb-tab-n'], [/Slot Width/, 'cb-slot-w'], [/Hole Diameter/, 'cb-hole-d'], [/Slot Spacing/, 'cb-slot-sp'], [/Slot Depth|^Ring Slots: they reach/, 'cb-slot-d'], [/Hole Spacing/, 'cb-hole-sp'], [/Hole Depth|^Stud Holes: they reach/, 'cb-hole-depth'], [/Bed Depth/, 'cb-bed'], [/too small for (ring slots|stud holes|slots and holes)/, 'cb-fill-pick'], [/^The Magnet Bit|than the Magnet Bit/, 'cb-mtool-row'], [/^The Detail Bit/, 'cb-jtool-row'], [/[Mm]agnet/, 'cb-mag-d'], [/[Nn]otch/, 'cb-notch-w'], [/Lead-In/, 'cb-ein'], [/Inside Rim/, 'cb-epk'], [/seam/, 'cb-eout'],
     [/^Corners: the radius/, 'cb-crad'], [/Corners:/, 'cb-cdiam'], [/Stock Thickness|stock thickness/, 'cb-stock'], [/Wall/, 'cb-wall'], [/Bit Diameter|bit/, 'cb-bit']];
   // The name it starts with first ("Wall must be at least ... Lip Thickness"), else any it uses.
   function problemField(p) {
