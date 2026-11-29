@@ -87,7 +87,12 @@ function allowed(set, half, p) {
   // Compartments: below the dividers' top, only inside a compartment.
   const comp = half.name === 'base' && plan.compartments;
   if (comp && at(plan.tInside - rb) <= eps && d > comp.top + eps)
-    return d <= floor + eps && comp.cells.some((c) => { const e2 = c.shape.kind === 'outline' ? 0.03 : eps; return shapeDistance(c.shape, -rb, px - c.dx, py - c.dy) <= e2 && (d <= floor - rc + e2 || shapeDistance(c.shape, -rc - rb, px - c.dx, py - c.dy) <= e2); });
+    return comp.cells.some((c) => {
+      const e2 = c.shape.kind === 'outline' ? 0.03 : eps, inCell = shapeDistance(c.shape, -rb, px - c.dx, py - c.dy) <= e2;
+      // A filled one: its bed, then its slots and holes down into it.
+      if (c.fill) return jewelAllowed(comp, c, rb, px, py, d, e2);
+      return d <= floor + eps && inCell && (d <= floor - rc + e2 || shapeDistance(c.shape, -rc - rb, px - c.dx, py - c.dy) <= e2);
+    });
   if (!solid && at(plan.tInside - rb) <= eps && d <= floor + eps && (d <= floor - rc + eps || at(plan.tInside - rc - rb) <= eps)) return true;
   if (withLip && at(plan.tLip + rb) >= -eps && d <= plan.lipUp + eps) return true;
   // The widened opening, by depth: a sloped lip's only to its floor's
@@ -100,6 +105,15 @@ function allowed(set, half, p) {
     if (Math.hypot(px - n.dx, py - n.dy) <= n.shape.r - rb + eps && d <= (plan.drop ? plan.rabbetDepth : meet) + o.notch.depth + eps) return true;
   }
   return false;
+}
+
+// A filled compartment's: down to its bed, then only in its slots and holes.
+function jewelAllowed(comp, c, rb, px, py, d, eps, onlyDetail) {
+  const J = comp.jewel.o, zb = comp.top + J.bed, qx = px - c.dx, qy = py - c.dy;
+  if (!onlyDetail && shapeDistance(c.shape, -rb, qx, qy) <= eps && d <= zb + eps) return true;
+  if ((c.slots || []).some((s) => shapeDistance({ kind: 'rect', hx: s.hx, hy: s.hy, cr: Math.min(s.hx, s.hy) }, -rb, qx - s.x, qy - s.y) <= 0.005 && d <= zb + J.slotDepth + 0.005)) return true;
+  // (A hole the bit's size: helixed down round a 0.05 mm circle.)
+  return (c.holes || []).some((h) => Math.hypot(qx - h.x, qy - h.y) <= Math.max(0.05, J.holeDiameter / 2 - rb) + 0.005 && d <= zb + J.holeDepth + 0.005);
 }
 
 // An outline's distances are only near at its corners: the plug's own
@@ -1885,4 +1899,90 @@ test('a lid tray that can\'t be cut says why', () => {
   said({ top: 9, grain: true, cut: 'lid', tray: { depth: 5 } }, /Grain Match/);
   said({ lipOn: 'lid', top: 9, magnets: { count: 4, diameter: 6, depth: 10 }, wall: 12, tray: { depth: 6, rim: 3 } }, /within 2 mm of the lid's magnet holes/);
   assert.deepEqual(boxPlan({ top: 9, tray: { depth: 5 } }).problems, []);
+});
+
+// Ring slots and stud holes: each filled compartment pocketed to its bed,
+// its slots and holes cut into it, their floors reached; with the box's
+// bit or a Detail Bit after a tool change.
+function jewelReached(plan, base, pts, rb) {
+  const comp = plan.compartments, J = comp.jewel.o;
+  for (const c of comp.cells) {
+    if (!c.fill) continue;
+    const zb = -plan.faces.base - comp.top - J.bed;
+    for (const sl of c.slots) for (const f of [-0.45, 0, 0.45]) {
+      const x = base.at.x + c.dx + sl.x + (sl.hx > sl.hy ? f * (sl.hx * 2 - J.slotWidth) : 0), y = base.at.y + c.dy + sl.y + (sl.hx > sl.hy ? 0 : f * (sl.hy * 2 - J.slotWidth));
+      assert.ok(pts.some((p) => Math.abs(p.z - (zb - J.slotDepth)) < 1e-3 && Math.hypot(p.x - x, p.y - y) <= rb + 0.05), 'slot floor not reached at ' + x + ',' + y);
+    }
+    for (const h of c.holes) {
+      const x = base.at.x + c.dx + h.x, y = base.at.y + c.dy + h.y;
+      assert.ok(pts.some((p) => Math.abs(p.z - (zb - J.holeDepth)) < 1e-3 && Math.hypot(p.x - x, p.y - y) <= Math.max(0.1, J.holeDiameter / 2 - rb) + 0.05), 'hole floor not reached at ' + x + ',' + y);
+    }
+  }
+}
+
+test('ring slots and stud holes: a bed in each filled compartment, slots and holes into it, nothing else cut', () => {
+  const rect = { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 3.175 };
+  const cases = [
+    Object.assign({}, rect, { compartments: { rows: 2, cols: 2, thickness: 6, fills: ['rings', 'open', 'studs', 'both'] } }),
+    Object.assign({}, rect, { lipOn: 'lid', layout: 'y', origin: 'center', compartments: { rows: 1, cols: 3, thickness: 6, fills: ['both', 'rings', 'studs'], jewel: { bed: 0 } } }),
+    Object.assign({}, rect, { compartments: { rows: 1, cols: 1, thickness: 6, fills: ['both'], jewel: { slotWidth: 4, slotSpacing: 14, holeDiameter: 4, holeSpacing: 9 } } }),
+    Object.assign({}, rect, { corners: { diameter: 6.35, radius: 3.175 }, compartments: { rows: 1, cols: 2, thickness: 6, fills: ['rings', 'open'] } }),
+    { shape: 'circle', diameter: 120, stock: 19.05, bit: 3.175, compartments: { layout: 'wedges', sections: 3, thickness: 6, fills: ['rings', 'studs', 'both'] } },
+    { shape: 'oval', length: 150, width: 100, stock: 19.05, bit: 3.175, compartments: { layout: 'grid', rows: 1, cols: 2, thickness: 6, fills: ['studs', 'rings'] } },
+  ];
+  for (const input of cases) {
+    const { plan, pts } = check(input);
+    const comp = plan.compartments, base = plan.halves.find((h) => h.name === 'base');
+    assert.ok(comp.jewel.slots + comp.jewel.holes > 0);
+    comp.cells.forEach((c, i) => {
+      const k = input.compartments.fills[i];
+      assert.equal(c.fill, k === 'open' ? null : k);
+      if (k === 'rings') assert.ok(c.slots.length > 0 && !c.holes.length);
+      if (k === 'studs') assert.ok(c.holes.length > 0 && !c.slots.length);
+      if (k === 'both') assert.ok(c.slots.length > 0 && c.holes.length > 0);
+    });
+    // An open one's floor corners still rounded, a filled one's not.
+    if (input.corners) assert.equal(plan.corners.base.length, 1);
+    jewelReached(plan, base, pts, plan.o.bit / 2);
+    assert.ok(plan.notes.some((n) => /ring slot|stud hole/.test(n) && /lid\'s underside|lid.s underside/.test(n)), plan.notes.join('|'));
+  }
+});
+
+test('a Detail Bit: the ring slots and stud holes after a tool change, with the smaller bit', () => {
+  const input = { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 6.35, gap: 20, wall: 10,
+    compartments: { rows: 1, cols: 2, thickness: 6.35, fills: ['rings', 'both'], jewel: { bit: 1.5875, holeDiameter: 2 } } };
+  const plan = boxPlan(input);
+  assert.deepEqual(plan.problems, []);
+  const base = plan.halves.find((h) => h.name === 'base');
+  assert.ok(!base.cuts.some((c) => /ring slot|stud hole/.test(c.what)));
+  assert.equal(plan.detail.base.length, plan.compartments.jewel.slots + plan.compartments.jewel.holes);
+  assert.equal(plan.compartments.jewel.o.slotWidth, 1.5875);
+  const { gcode } = boxProgram(plan, Object.assign({}, FEEDS, { toolNumber: 1, detail: { toolNumber: 3, feed: 600, plunge: 200, rpm: 20000, delay: 2, doc: 0.5, stepoverPct: 40 } }));
+  const at = gcode.indexOf('M6 T3');
+  assert.ok(at > gcode.indexOf('M6 T1') && at > gcode.lastIndexOf('outline'), 'the Detail Bit after the box');
+  const box = simulate(gcode.slice(0, at)), det = simulate(gcode.slice(at));
+  const half = (p) => plan.halves.reduce((a, b) => Math.hypot(p.x - a.at.x, p.y - a.at.y) <= Math.hypot(p.x - b.at.x, p.y - b.at.y) ? a : b);
+  for (const p of box) assert.ok(allowed(plan, half(p), p), 'box bit: ' + JSON.stringify(p));
+  for (const p of det) {
+    if (p.z > -1e-6) continue;
+    assert.equal(half(p).name, 'base');
+    const px = p.x - base.at.x, py = p.y - base.at.y, d = plan.faces.base - p.z;
+    assert.ok(plan.compartments.cells.some((c) => c.fill && jewelAllowed(plan.compartments, c, 1.5875 / 2, px, py, d, 0.005, true)), 'Detail Bit: ' + JSON.stringify(p));
+  }
+  jewelReached(plan, base, det, 1.5875 / 2);
+});
+
+test('ring slots and stud holes that don\'t fit say why', () => {
+  const rect = { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, stock: 19.05, bit: 3.175 };
+  const say = (jewel, fills, extra) => boxPlan(Object.assign({}, rect, extra, { compartments: { rows: 1, cols: 2, thickness: 6, fills: fills || ['rings', 'studs'], jewel } })).problems.join(' | ');
+  assert.match(say({ slotWidth: 2 }), /Slot Width must be at least the bit/);
+  assert.match(say({ holeDiameter: 2 }), /Hole Diameter must be at least the bit/);
+  assert.match(say({ slotSpacing: 5 }), /Slot Spacing must be at least the Slot Width \+ 3 mm/);
+  assert.match(say({ holeSpacing: 5 }), /Hole Spacing must be at least/);
+  assert.match(say({ slotDepth: 30 }), /Ring Slots: they reach within 3 mm/);
+  assert.match(say({ holeDepth: 30 }), /Stud Holes: they reach within 3 mm/);
+  assert.match(say({ bed: 40 }), /Bed Depth can be at most/);
+  assert.match(say({ slotSpacing: 6 }, ['both', 'open']), /Slots and Holes: the Slot Spacing/);
+  assert.match(boxPlan(Object.assign({}, rect, { length: 50, width: 30, cornerRadius: 3, compartments: { rows: 1, cols: 2, thickness: 6, fills: ['rings'] } })).problems.join(), /Compartment 1 is too small for ring slots/);
+  assert.deepEqual(boxPlan(Object.assign({}, rect, { compartments: { rows: 1, cols: 2, thickness: 6, fills: ['open', 'open'] } })).compartments.jewel, undefined);
 });

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Ring Slots and Stud Holes:** each compartment can have a **Fill**: **Open**, **Ring Slots**, **Stud Holes**, or **Slots & Holes** (rows of each, alternating). A filled compartment is carved only down to its bed (**Bed Depth** below the dividers' top), with the slots or holes cut into the bed. Pick the compartment in the list or tap it in the top view. **Slot Width**, **Slot Spacing**, **Slot Depth**, **Hole Diameter**, **Hole Spacing**, **Hole Depth**, and a **Detail Bit** (a smaller bit, after a tool change). With one Row and one Column, the whole inside takes the Fill. The note says how big a ring stands in a slot with the lid on.
+- **Preset:** a ring and earring box, 6" × 4", with ring slots, stud holes, and both.
+
 ## 0.6.2: - / + buttons
 
 - **- / + buttons** on the number fields, for the touch screen (ncsender-unit-input 0.1.6): a press steps to the next whole step, holding repeats, and the Up / Down keys step too. Stepping a size Auto Sizes fills in turns Auto Sizes off, as typing it does.

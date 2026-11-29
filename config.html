@@ -150,6 +150,10 @@
   .cb-turn { stroke: #9aa4ad; stroke-width: 0.35; stroke-dasharray: 1.2 1; }
   .cb-divider line, .cb-divider circle { stroke: #b9955f; fill: none; }
   .cb-divider-far { fill: #b9955f; opacity: 0.45; }
+  .cb-bed { fill: #c9a874; }
+  .cb-cell { fill: transparent; cursor: pointer; }
+  .cb-cell:hover { fill: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+  .cb-cell.cb-picked { stroke: var(--color-accent); stroke-width: 0.6; stroke-dasharray: 1.5 1; }
   .cb-line { fill: none; stroke: var(--color-text-primary); stroke-width: 0.5; opacity: 0.55; }
   .cb-label { fill: #fff; font-size: 4px; font-weight: 700; text-anchor: middle; }
   .cb-dim { fill: var(--color-text-secondary); font-size: 3.2px; text-anchor: middle; }
@@ -512,6 +516,30 @@
           <div class="cb-field"><label for="cb-comp-t">Divider Thickness</label><input class="cb-input" id="cb-comp-t" data-unit="length" title="How thick each divider is. In wood, 1/4&quot; (6 mm) is sturdy; under 2.5 mm can split along the grain."></div>
           <div class="cb-field"><label for="cb-comp-h">Divider Height</label><input class="cb-input" id="cb-comp-h" data-unit="length" placeholder="full" title="From the floor. Empty: full, as high as they can go under the lid. Lower makes small compartments easier to reach into."></div>
         </div>
+        <div id="cb-fill-fields">
+          <div class="cb-row cb-row-2">
+            <div class="cb-field"><label for="cb-fill-pick">Compartment</label><select class="cb-select" id="cb-fill-pick" title="The compartment the Fill is for. Or tap a compartment in the top view."></select></div>
+          </div>
+          <div class="cb-field"><label>Fill</label>
+            <div class="cb-seg" id="cb-fill" role="radiogroup" aria-label="Compartment fill" title="Open: hollowed out to the floor. Ring Slots: grooves a ring's band drops into. Stud Holes: small holes for earring posts. Slots &amp; Holes: rows of each, alternating.">
+              <button type="button" role="radio" data-v="open">Open</button><button type="button" role="radio" data-v="rings">Ring Slots</button><button type="button" role="radio" data-v="studs">Stud Holes</button><button type="button" role="radio" data-v="both">Slots &amp; Holes</button>
+            </div>
+          </div>
+          <div class="cb-row" id="cb-fill-slots">
+            <div class="cb-field"><label for="cb-slot-w">Slot Width</label><input class="cb-input" id="cb-slot-w" data-unit="length" placeholder="the bit's" title="How wide each ring slot is: a little more than a ring's band, at least the bit's diameter. Empty: as wide as the bit (the Detail Bit, or the box's)."></div>
+            <div class="cb-field"><label for="cb-slot-sp">Slot Spacing</label><input class="cb-input" id="cb-slot-sp" data-unit="length" title="From one slot's middle to the next. With Slots &amp; Holes, from a slot to the row of holes beside it."></div>
+            <div class="cb-field"><label for="cb-slot-d">Slot Depth</label><input class="cb-input" id="cb-slot-d" data-unit="length" title="How deep the slots go into the bed."></div>
+          </div>
+          <div class="cb-row" id="cb-fill-holes">
+            <div class="cb-field"><label for="cb-hole-d">Hole Diameter</label><input class="cb-input" id="cb-hole-d" data-unit="length" placeholder="the bit's" title="Each stud hole: a little more than an earring's post, at least the bit's diameter. Empty: as wide as the bit (the Detail Bit, or the box's): 1/8&quot; or less suits earring posts."></div>
+            <div class="cb-field"><label for="cb-hole-sp">Hole Spacing</label><input class="cb-input" id="cb-hole-sp" data-unit="length" title="From one hole's middle to the next, along a row and from row to row."></div>
+            <div class="cb-field"><label for="cb-hole-depth">Hole Depth</label><input class="cb-input" id="cb-hole-depth" data-unit="length" title="How deep the holes go into the bed: about an earring post's length."></div>
+          </div>
+          <div class="cb-row cb-row-2">
+            <div class="cb-field"><label for="cb-bed">Bed Depth</label><input class="cb-input" id="cb-bed" data-unit="length" title="How far below the dividers' top the bed is, the wood the slots and holes are cut into. Deeper leaves more room for the ring heads, under the lid. 0: level with the dividers."></div>
+            <div class="cb-field" id="cb-jtool-field" hidden><label for="cb-jtool">Detail Bit</label><select class="cb-select" id="cb-jtool" title="A smaller bit from ncSender's Tool Library for the slots and holes: the program changes to it after the outlines. Or the box's bit."><option value="">The box's bit</option></select></div>
+          </div>
+        </div>
       </div>
       <p class="cb-hint" id="cb-comp-note">Dividers left standing in the base, carved from the same wood: nothing to glue. Not with a Glued-On Floor.</p>
     </div>
@@ -701,6 +729,17 @@
         <li>The note under the card gives each compartment's size, or each section's angle. Each one has to be wider than the bit; if one isn't, a problem says so.</li>
         <li>With <b>Floor Corners</b> on, each compartment's floor is rounded. With an <b>Edges</b> Inside Rim, each compartment's top edge is chamfered or rounded along the dividers, stopping short where the edge bit would hit the wall.</li>
         <li>Not with a <b>Glued-On Floor</b> or a <b>Drop-In</b> lid (the ring is cut through, so the dividers would come loose), or a <b>Nested Set</b> (the smaller boxes fill the inside).</li>
+      </ul>
+    </div>
+    <div class="cb-card">
+      <h3>Ring Slots and Stud Holes</h3>
+      <p>For jewelry: a compartment can be left as a bed of wood with slots for rings or holes for earring studs cut into it, instead of hollowed out to the floor.</p>
+      <ul>
+        <li>Pick a compartment in the <b>Compartment</b> list, or tap it in the top view (outlined when picked), then its <b>Fill</b>: <b>Open</b>, <b>Ring Slots</b>, <b>Stud Holes</b>, or <b>Slots &amp; Holes</b> (rows of each, alternating). With one Row and one Column, the whole inside takes the Fill.</li>
+        <li>The compartment is carved down only to the <b>Bed Depth</b> below the dividers' top. Deeper leaves more room for the ring heads under the lid; the note says how big a ring stands in a slot with the lid on.</li>
+        <li><b>Ring Slots</b> run the compartment's long way, <b>Slot Spacing</b> apart, at least 3 mm from the walls and 20 mm long. A ring's band drops into the slot and it stands up. <b>Slot Width</b>: a little more than a band; empty is the bit's width.</li>
+        <li><b>Stud Holes</b> on a grid <b>Hole Spacing</b> apart, as many as fit. <b>Hole Diameter</b>: empty is the bit's width; 1/8" (3 mm) or less suits earring posts.</li>
+        <li><b>Detail Bit</b> (with a tool changer): a smaller bit from the Tool Library for the slots and holes; the program changes to it after the outlines. Without one, the box's bit cuts them, so the slots and holes are at least its width.</li>
       </ul>
     </div>
     <div class="cb-card">
@@ -2526,6 +2565,13 @@ if (typeof module !== 'undefined' && module.exports) {
 // the middle twice as wide; null: equal); wedges: { layout: 'wedges',
 // sections, angle, middle, thickness, height, sizes (each section's
 // share, counterclockwise from the first divider) }; or null for one space.
+// Either can have fills: each compartment's (in order) 'open' (or null),
+// 'rings' (ring slots), 'studs' (earring stud holes) or 'both' (rows of
+// each, alternating), cut into a bed left Bed Depth below the dividers'
+// top; jewel: { slotWidth, slotDepth, slotSpacing, holeDiameter,
+// holeSpacing, holeDepth (null width or diameter: the bit's), bed, bit (the Detail Bit's diameter, after a
+// tool change, plan.detail; null: the box's bit) }. A 1 x 1 grid with a
+// fill: the whole inside.
 // tray: a dish in the lid's top, the board's underside while the box is
 // cut: { depth, rim (from the lid's outside edge; null: the Wall), pin
 // (the dowel pins' diameter), rounded (its floor rounded with the corner
@@ -3060,7 +3106,8 @@ function boxPlan(input) {
   // rectangles; the rest: the inside cut by the dividers' lines.
   var comp = null, cp = o.compartments;
   var cWedge = !!cp && (cp.layout ? cp.layout === 'wedges' : !rect);
-  if (cp && (cWedge ? cp.sections >= 2 : cp.rows * cp.cols > 1)) {
+  var cFilled = !!cp && Array.isArray(cp.fills) && cp.fills.some(function(k) { return k && k !== 'open'; });
+  if (cp && (cWedge ? cp.sections >= 2 : cp.rows * cp.cols > 1 || cFilled)) {
     var cThick = cp.thickness, cDepth = baseH - under.base, cMinW = o.bit + 1 + 2 * fin0;
     var cFull = (rabbetHalf === 'base' ? rabbetDepth : 0) + (ed && ed.pocket > 0 ? ed.pocket : 0);
     var cTop = cp.height > 0 ? cDepth - cp.height : cFull, cells = [], cSize = null;
@@ -3147,6 +3194,73 @@ function boxPlan(input) {
       for (var lk = 0; lk < cSize.dirs.length; lk++) { var la = cSize.dirs[lk]; cLines.push({ x0: cRing * Math.cos(la), y0: cRing * Math.sin(la), x1: cFar * Math.cos(la), y1: cFar * Math.sin(la) }); }
     }
     comp = { layout: cWedge ? 'wedges' : 'grid', thickness: cThick, top: cTop, height: cDepth - cTop, full: cFull, cells: cells, size: cSize, lines: cLines, ring: cRing };
+    // Ring slots and stud holes: a compartment with a Fill is pocketed
+    // only down to its bed (Bed Depth below the dividers' top), the
+    // slots and holes cut down into the bed, with the Detail Bit (after a
+    // tool change) or the box's bit. Slots run the compartment's long
+    // way, rows of them (or of holes, or alternating) across it, each
+    // at least 3 mm from the walls; only the rows and holes that fit.
+    if (cFilled) {
+      var J = Object.assign({ slotWidth: null, slotDepth: 6, slotSpacing: 12, holeDiameter: null, holeSpacing: 10, holeDepth: 8, bed: 3, bit: null }, cp.jewel || {});
+      var jBit = J.bit > 0 ? J.bit : o.bit, jRib = 3, jMinSlot = 20, jUsed = {};
+      // (No Slot Width or Hole Diameter: the bit's.)
+      J = Object.assign({}, J, { slotWidth: J.slotWidth > 0 ? J.slotWidth : jBit, holeDiameter: J.holeDiameter > 0 ? J.holeDiameter : jBit });
+      cells.forEach(function(c, i) { var k = cp.fills[i]; c.fill = k === 'rings' || k === 'studs' || k === 'both' ? k : null; if (c.fill) jUsed[c.fill] = true; });
+      var jSlots = jUsed.rings || jUsed.both, jHoles = jUsed.studs || jUsed.both, jName = J.bit > 0 ? 'the Detail Bit' : 'the bit';
+      need(J.bed >= 0, 'Ring Slots and Stud Holes: Bed Depth can\'t be negative');
+      need(J.bed <= cDepth - cTop + 1e-9, 'Ring Slots and Stud Holes: Bed Depth can be at most ' + down2(cDepth - cTop) + ' mm, the compartments\' depth');
+      if (jSlots) {
+        need(J.slotWidth >= jBit - 1e-9, 'Ring Slots: the Slot Width must be at least ' + jName + '\'s diameter (' + down2(jBit) + ' mm)' + ': a wider slot, or a smaller bit' + (J.bit > 0 ? '' : ' (a Detail Bit, with a tool changer)'));
+        need(J.slotDepth > 0, 'Ring Slots: the Slot Depth must be more than 0');
+        need(J.slotSpacing - J.slotWidth >= jRib - 1e-9, 'Ring Slots: the Slot Spacing must be at least the Slot Width + 3 mm, to leave wood between the slots');
+        need(cTop + J.bed + J.slotDepth <= baseH - 3 + 1e-9, 'Ring Slots: they reach within 3 mm of the base\'s underside: make the Slot Depth or the Bed Depth less (at most ' + down2(Math.max(0, baseH - 3 - cTop - J.bed)) + ' mm deep)');
+      }
+      if (jHoles) {
+        need(J.holeDiameter >= jBit - 1e-9, 'Stud Holes: the Hole Diameter must be at least ' + jName + '\'s diameter (' + down2(jBit) + ' mm)' + ': a wider hole, or a smaller bit' + (J.bit > 0 ? '' : ' (a Detail Bit, with a tool changer)'));
+        need(J.holeDepth > 0, 'Stud Holes: the Hole Depth must be more than 0');
+        need(J.holeSpacing - J.holeDiameter >= jRib - 1e-9, 'Stud Holes: the Hole Spacing must be at least the Hole Diameter + 3 mm, to leave wood between the holes');
+        need(cTop + J.bed + J.holeDepth <= baseH - 3 + 1e-9, 'Stud Holes: they reach within 3 mm of the base\'s underside: make the Hole Depth or the Bed Depth less (at most ' + down2(Math.max(0, baseH - 3 - cTop - J.bed)) + ' mm deep)');
+      }
+      if (jUsed.both) need(J.slotSpacing - (J.slotWidth + J.holeDiameter) / 2 >= jRib - 1e-9, 'Slots and Holes: the Slot Spacing (from a slot to the row of holes beside it) must leave 3 mm of wood between them');
+      cells.forEach(function(c, i) {
+        if (!c.fill) return;
+        var lp = shapeLoop(c.shape, 0);
+        if (!lp) return;
+        var e = loopExtent(lp), alongX = e.maxX - e.minX >= e.maxY - e.minY;
+        var u0 = alongX ? e.minX : e.minY, u1 = alongX ? e.maxX : e.maxY, v0 = alongX ? e.minY : e.minX, v1 = alongX ? e.maxY : e.maxX;
+        var xy = function(u, v) { return alongX ? { x: u, y: v } : { x: v, y: u }; };
+        var inAt = function(u, v, r) { var q = xy(u, v); return shapeDistance(c.shape, 0, q.x, q.y) <= -(r + jRib); };
+        var kinds = c.fill === 'both' ? ['slot', 'holes'] : c.fill === 'rings' ? ['slot'] : ['holes'];
+        var pitch = c.fill === 'studs' ? J.holeSpacing : J.slotSpacing, fw = c.fill === 'studs' ? J.holeDiameter : J.slotWidth;
+        var n = Math.max(1, Math.floor((v1 - v0 - 2 * jRib - fw) / pitch + 1e-9) + 1);
+        // An alternating set starts and ends with a slot.
+        if (c.fill === 'both' && n % 2 === 0) n = Math.max(1, n - 1);
+        var vc = (v0 + v1) / 2, slots = [], holes = [];
+        for (var k = 0; k < n; k++) {
+          var v = vc + (k - (n - 1) / 2) * pitch, kind = kinds[k % kinds.length];
+          if (kind === 'slot') {
+            // The longest stretch along where it fits.
+            var ds = 0.25, best = null, run = null;
+            for (var u = u0; u <= u1 + 1e-9; u += ds) {
+              if (inAt(u, v, J.slotWidth / 2)) { if (!run) run = { a: u, b: u }; else run.b = u; }
+              else if (run) { if (!best || run.b - run.a > best.b - best.a) best = run; run = null; }
+            }
+            if (run && (!best || run.b - run.a > best.b - best.a)) best = run;
+            if (best && best.b - best.a + J.slotWidth >= jMinSlot - 1e-9) slots.push({ c: xy((best.a + best.b) / 2, v), len: best.b - best.a });
+          } else {
+            var hn = Math.max(1, Math.floor((u1 - u0 - 2 * jRib - J.holeDiameter) / J.holeSpacing + 1e-9) + 1), uc = (u0 + u1) / 2;
+            for (var h = 0; h < hn; h++) { var hu = uc + (h - (hn - 1) / 2) * J.holeSpacing; if (inAt(hu, v, J.holeDiameter / 2)) holes.push(xy(hu, v)); }
+          }
+        }
+        c.slots = slots.map(function(s) { return { x: s.c.x, y: s.c.y, hx: alongX ? s.len / 2 + J.slotWidth / 2 : J.slotWidth / 2, hy: alongX ? J.slotWidth / 2 : s.len / 2 + J.slotWidth / 2, length: s.len + J.slotWidth }; });
+        c.holes = holes;
+        var want = c.fill === 'rings' ? 'ring slots' : c.fill === 'studs' ? 'stud holes' : 'slots and holes';
+        need(slots.length + holes.length > 0, 'Compartment ' + (i + 1) + ' is too small for ' + want + ': ' + (c.fill === 'studs' ? 'a hole needs 3 mm of wood round it' : 'a slot needs to be ' + jMinSlot + ' mm long, 3 mm from the walls') + '. Make it bigger, or pick another Fill');
+      });
+      var jF = cells.filter(function(c) { return c.fill; });
+      var jNs = jF.reduce(function(a, c) { return a + (c.slots || []).length; }, 0), jNh = jF.reduce(function(a, c) { return a + (c.holes || []).length; }, 0);
+      comp.jewel = { o: J, bit: jBit, own: J.bit > 0, slots: jNs, holes: jNh, room: null, floorAt: cDepth - cTop - J.bed };
+    }
     // The Inside Rim on the dividers: each compartment's top edge (as the
     // box's bit cuts it), only where the edge bit stays clear of the box's
     // wall rising above them: out and back along each such stretch, or
@@ -3213,13 +3327,14 @@ function boxPlan(input) {
     if (rc > 0) {
       need(rc <= comp.height - 0.5, 'Corners: the radius is too big for the dividers: they\'re ' + down2(comp.height) + ' mm high, and the cove needs its radius + 0.5 mm. Make the Cove Radius smaller, or the dividers taller');
       var cDeep = function(c) { var k = c.shape; return k.kind === 'outline' ? k.deep : k.kind === 'circle' ? k.r : Math.min(k.hx, k.hy); };
-      var cTight = cells.filter(function(c) { return !(cDeep(c) > cn.diameter / 2 + 0.5 && cDeep(c) - rc > rb + 0.1); }).length;
+      var cTight = cells.filter(function(c) { return !c.fill && !(cDeep(c) > cn.diameter / 2 + 0.5 && cDeep(c) - rc > rb + 0.1); }).length;
       need(!cTight, 'Corners: ' + (cTight === 1 ? 'a compartment is' : cTight + ' compartments are') + ' too small for the corner bit, or for the box\'s bit to clear the floor inside the rounded corners');
       var cFloorZ = -faces.base - cDepth;
       cornerAt.base = cells.map(function(c, i) {
+        if (c.fill) return null;
         return { op: 'corner', shape: c.shape.kind === 'rect' ? Object.assign({}, c.shape, { cr: Math.max(c.shape.cr, rb) }) : c.shape, t: -cn.diameter / 2, dx: c.dx, dy: c.dy,
           z0: cFloorZ + rc, depth: rc, what: 'floor corners rounded, compartment ' + (i + 1) };
-      });
+      }).filter(Boolean);
     }
   }
   // A compartment: the inside (S moved t) cut by the dividers' lines
@@ -3321,6 +3436,8 @@ function boxPlan(input) {
 
   // With a Magnet Bit: its holes after the box, as the corners'.
   var magnetCuts = { base: [], lid: [], bottom: [] };
+  // With a Detail Bit: the ring slots and stud holes after the box.
+  var detailCuts = { base: [], lid: [], bottom: [], top: [] };
   // A mirrored lid's holes, mirrored, to land on the base's.
   function magnetsOf(name) {
     if (name === 'base' || !mirror) return magnetAt;
@@ -3372,6 +3489,18 @@ function boxPlan(input) {
         // of it, with rounded floor corners.
         if (comp.top - pre > 1e-9) cuts.push({ op: 'pocket', t: tInside, dx: 0, dy: 0, z0: z0 - pre, depth: comp.top - pre, finish: fin, what: 'inside, down to the dividers\' top' });
         comp.cells.forEach(function(c, i) {
+          if (c.fill) {
+            // The bed, then its slots and holes (with the Detail Bit, after the box).
+            var J = comp.jewel.o, zb = z0 - comp.top - J.bed, into = comp.jewel.own ? detailCuts.base : cuts;
+            if (J.bed > 1e-9) cuts.push({ op: 'pocket', shape: c.shape, t: 0, dx: c.dx, dy: c.dy, z0: z0 - comp.top, depth: J.bed, finish: fin, what: 'compartment ' + (i + 1) + ', down to its bed' });
+            (c.slots || []).forEach(function(sl, k) {
+              into.push({ op: 'pocket', shape: { kind: 'rect', hx: sl.hx, hy: sl.hy, cr: J.slotWidth / 2 }, t: 0, dx: c.dx + sl.x, dy: c.dy + sl.y, z0: zb, depth: J.slotDepth, what: 'compartment ' + (i + 1) + ', ring slot ' + (k + 1) });
+            });
+            (c.holes || []).forEach(function(hp, k) {
+              into.push({ op: 'pocket', shape: { kind: 'circle', r: J.holeDiameter / 2 }, t: 0, dx: c.dx + hp.x, dy: c.dy + hp.y, z0: zb, depth: J.holeDepth, what: 'compartment ' + (i + 1) + ', stud hole ' + (k + 1) });
+            });
+            return;
+          }
           var cd = inDepth - comp.top - rc;
           cuts.push({ op: 'pocket', shape: c.shape, t: 0, dx: c.dx, dy: c.dy, z0: z0 - comp.top, depth: cd, finish: fin, what: 'compartment ' + (i + 1) });
           if (rc > 0) cuts.push({ op: 'pocket', shape: c.shape, t: -rc, dx: c.dx, dy: c.dy, z0: z0 - comp.top - cd, depth: rc, what: 'compartment ' + (i + 1) + ', its floor short of the corners' });
@@ -3472,7 +3601,7 @@ function boxPlan(input) {
     o: o, problems: problems, notes: notes, shape: S, mirror: mirror, halfX: halfX, halfY: halfY, ext: ext, margin: m,
     tInside: tInside, tRabbet: tRabbet, tLip: tLip, tOpen: tOpen, slope: slope ? slant : 0, slopeUp: slope ? slopeUp : 0, slopeD: slopeD, openSteps: openSteps, rabbetDepth: rabbetDepth, lipUp: lipUp, lidHeight: lidH, baseHeight: baseH, face: face, faces: faces,
     tray: tr ? { depth: tr.depth, rim: trayRim, pin: trayPin, wood: trayWood, at: trayAt, pins: pins, line: pinLine, along: o.layout === 'y' ? 'y' : 'x' } : null,
-    halves: halves, compartments: comp, magnetAt: magnetAt, magnets: magnetCuts, notch: notchCut, notches: notchCuts, edges: edgeAt, corners: cornerAt, boards: B, originSay: originSay,
+    halves: halves, compartments: comp, magnetAt: magnetAt, magnets: magnetCuts, detail: detailCuts, notch: notchCut, notches: notchCuts, edges: edgeAt, corners: cornerAt, boards: B, originSay: originSay,
     // The stock needed: its size and front-left corner.
     // (A drop-in lid's board: the bottom and the panel, about the bottom.)
     stock: drop && o.cut === 'bottom' ? { w: stockW, h: stockH, x0: shift.x + all.minX - m, y0: shift.y + all.minY - m, thick: botH }
@@ -3490,6 +3619,12 @@ function boxPlan(input) {
     baseOut: B.baseOut, lidOut: drop ? 0 : B.lidOut, closedHeight: B.baseOut + (drop ? 0 : B.lidOut),
     insideHeight: drop ? baseH - botStep - rabbetDepth : (baseH - under.base - botStep) + (plugLid ? 0 : lidH - o.top) - lipUp
   };
+  if (comp && comp.jewel) {
+    comp.jewel.room = plan.insideHeight - comp.jewel.floorAt;
+    var jw = comp.jewel;
+    notes.push((jw.slots ? jw.slots + ' ring slot' + (jw.slots === 1 ? '' : 's') : '') + (jw.slots && jw.holes ? ' and ' : '') + (jw.holes ? jw.holes + ' stud hole' + (jw.holes === 1 ? '' : 's') : '') +
+      '; ' + +jw.room.toFixed(1) + ' mm from the bed up to the lid\'s underside' + (jw.slots ? ', so rings up to about ' + Math.floor(jw.room + jw.o.slotDepth) + ' mm across stand in the slots with the lid on' : '') + (jw.own ? ', cut with the Detail Bit after the box' : '') + '.');
+  }
   // Each half knows its box (a nested set's halves come from several).
   halves.forEach(function(h) { Object.defineProperty(h, 'plan', { value: plan }); });
   return plan;
@@ -3986,12 +4121,12 @@ if (typeof module !== 'undefined' && module.exports) {
  */
 
 // f: { feed, plunge, rpm, delay, doc, stepoverPct, toolNumber, safeZ, label,
-// magnets, corners, edges } (mm, mm/min, seconds; safeZ: ncSender's Safe Z, in
+// magnets, detail, corners, edges } (mm, mm/min, seconds; safeZ: ncSender's Safe Z, in
 // machine coordinates, null for machine Z0). Every move sideways between
 // cuts is up there, clear of clamps; the bit comes down to 1 mm over the
 // stock (or over a cut already made) quickly, then at the plunge rate.
-// f.magnets, f.corners, f.edges: { toolNumber, feed, plunge, rpm, delay,
-// doc, stepoverPct }: the magnet bit's, the floor corners' ball or bowl
+// f.magnets, f.detail, f.corners, f.edges: { toolNumber, feed, plunge, rpm, delay,
+// doc, stepoverPct }: the magnet bit's, the Detail Bit's (ring slots, stud holes), the floor corners' ball or bowl
 // bit's, the edge bit's, for a program that changes to each (M6) and cuts
 // the plan's magnet holes, its corners, then its edges, after
 // the box; null leaves them out. only: 'corners' or 'edges' for just
@@ -4347,11 +4482,14 @@ function boxProgram(plan, f, only) {
   // The bits after the box's: a smaller one for the magnet holes, a ball
   // or bowl bit for the floor corners, then the edge bit; each after a
   // tool change (M6), or (only) on its own.
-  var co = o.corners, ed = o.edges, mg = o.magnets;
+  var co = o.corners, ed = o.edges, mg = o.magnets, jw = plan.compartments && plan.compartments.jewel;
   var SECOND = [
     { key: 'magnets', name: 'Magnet holes', one: 'magnet', f: f.magnets, d: mg && mg.bit,
       bit: mg && 'a ' + mm3(mg.bit) + unit + ' bit',
       about: mg && 'Magnets: ' + plan.magnetAt.length + ' holes ' + mm3(mg.diameter) + unit + ' wide, ' + mm3(mg.depth) + unit + ' deep, both halves' },
+    { key: 'detail', name: 'Ring slots and stud holes', one: 'detail', f: f.detail, d: jw && jw.bit,
+      bit: jw && 'a ' + mm3(jw.bit) + unit + ' bit',
+      about: jw && 'Ring slots ' + mm3(jw.o.slotWidth) + unit + ' wide, ' + mm3(jw.o.slotDepth) + unit + ' deep; stud holes ' + mm3(jw.o.holeDiameter) + unit + ' wide' },
     { key: 'corners', name: 'Corners', one: 'corner', cuts: plan.corners, f: f.corners,
       bit: co && 'a ' + mm3(co.diameter) + unit + (2 * co.radius >= co.diameter - 1e-9 ? ' ball bit' : ' bowl bit, ' + mm3(co.radius) + unit + ' corners'),
       about: co && 'Floor corners rounded ' + mm3(co.radius) + unit },
@@ -4609,7 +4747,7 @@ if (typeof module !== 'undefined' && module.exports) {
   var ROOT = document.querySelector('.cb-wrapper');
   var state = {
     imperial: false, atc: false, changer: false, autoSizes: false, safeZ: null, toolById: false, tools: [], maxFeedMm: null, maxPlungeMm: null, spindleMax: null, spindleMin: null,
-    feedsAuto: true, v: {}, saved: [], outline: null, keep: true
+    feedsAuto: true, v: {}, saved: [], outline: null, keep: true, fills: [], pick: 0
   };
   // Every setting, in mm (and mm/min): [field, key, kind, default, optional].
   var FIELDS = [
@@ -4625,6 +4763,8 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-comp-rows', 'compRows', 'count', 1], ['cb-comp-cols', 'compCols', 'count', 2], ['cb-comp-n', 'compSections', 'count', 4], ['cb-comp-a', 'compAngle', 'count', 0],
     ['cb-comp-mid', 'compMiddle', 'length', null, true], ['cb-comp-t', 'compThick', 'length', 6.35], ['cb-comp-h', 'compHeight', 'length', null, true],
     ['cb-comp-rsz', 'compRowSizes', 'shares', null, true], ['cb-comp-csz', 'compColSizes', 'shares', null, true], ['cb-comp-wsz', 'compSizes', 'shares', null, true],
+    ['cb-slot-w', 'slotWidth', 'length', null, true], ['cb-slot-sp', 'slotSpacing', 'length', 12], ['cb-slot-d', 'slotDepth', 'length', 6],
+    ['cb-hole-d', 'holeDiameter', 'length', null, true], ['cb-hole-sp', 'holeSpacing', 'length', 10], ['cb-hole-depth', 'holeDepth', 'length', 8], ['cb-bed', 'bedDepth', 'length', 3],
     ['cb-tray-d', 'trayDepth', 'length', 6.35], ['cb-tray-rim', 'trayRim', 'length', null, true], ['cb-tray-pin', 'trayPin', 'length', 6.35], ['cb-tray-edge', 'trayEdge', 'length', null, true],
     ['cb-bot-t', 'bottomBoard', 'length', null, true], ['cb-bot-step', 'bottomStep', 'length', 2], ['cb-bot-over', 'bottomOversize', 'length', 0],
     ['cb-bot-rab', 'bottomRabbet', 'length', 4], ['cb-bot-rec', 'bottomRecess', 'length', 0.5],
@@ -4762,6 +4902,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (v.cut === 'bottom' && !v.botOn) v.cut = 'both';
     v.edgesOn = $('cb-edges-on').checked; v.edgeTool = $('cb-etool').value; v.slope = $('cb-slope').checked;
     v.cornersOn = $('cb-corners-on').checked; v.cornerTool = $('cb-ctool').value; v.magTool = $('cb-mtool').value;
+    v.jewelTool = $('cb-jtool').value; v.compFills = state.fills.slice(); v.compPick = state.pick;
     // The finishing pass's allowance and way round: the material's.
     var fin = finishFor($('cb-material').value);
     v.finishAllow = fin.allow; v.finishDir = fin.dir;
@@ -4822,7 +4963,8 @@ if (typeof module !== 'undefined' && module.exports) {
       shape: v.shape, diameter: v.diameter, length: v.length, width: v.width, sides: v.sides, flats: v.flats, cornerRadius: v.cornerRadius, outline: v.outline, stock: v.stock, measure: v.measure, height: v.nestOn ? null : v.height, lidHeight: v.lidHeight, wall: v.wall, floor: v.floor, top: v.top,
       magnets: v.magOn ? { count: Math.round(v.magCount), diameter: v.magDiameter, depth: v.magDepth, bit: magnetsInBox(v) ? toolEntry(v.magTool).mm : null, drill: magnetsInBox(v) && toolEntry(v.magTool).type === 'drill' } : null,
       notch: v.notchOn ? { width: v.notchWidth, depth: v.notchDepth, count: v.notchCount, angle: v.notchAngle } : null,
-      compartments: v.compOn && !v.nestOn ? { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), sections: Math.round(v.compSections), angle: v.compAngle, middle: v.compMiddle, thickness: v.compThick, height: v.compHeight, rowSizes: v.compRowSizes, colSizes: v.compColSizes, sizes: v.compSizes } : null,
+      compartments: v.compOn && !v.nestOn ? { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), sections: Math.round(v.compSections), angle: v.compAngle, middle: v.compMiddle, thickness: v.compThick, height: v.compHeight, rowSizes: v.compRowSizes, colSizes: v.compColSizes, sizes: v.compSizes,
+        fills: v.compFills, jewel: { slotWidth: v.slotWidth, slotSpacing: v.slotSpacing, slotDepth: v.slotDepth, holeDiameter: v.holeDiameter, holeSpacing: v.holeSpacing, holeDepth: v.holeDepth, bed: v.bedDepth, bit: jewelInBox(v) ? toolEntry(v.jewelTool).mm : null } } : null,
       lipOn: v.lipOn, lipHeight: v.lipHeight, lipWidth: v.lipWidth, clearance: v.clearance,
       gap: v.gap, layout: v.layout, origin: v.origin, margin: v.margin, bit: v.bit,
       tabs: v.tabsOn ? { count: Math.round(v.tabCount), width: v.tabWidth, height: v.tabHeight } : null,
@@ -4857,10 +4999,14 @@ if (typeof module !== 'undefined' && module.exports) {
     return { toolNumber: t.n, feed: sf.feedMm, plunge: sf.plungeMm, rpm: v.rpm > 0 ? sf.rpm : 0, delay: v.delay, doc: sf.stepMm, stepoverPct: sf.stepoverPct };
   }
   function magnetsInBox(v) { return !!(v.magOn && state.changer && toolEntry(v.magTool)); }
+  // The Detail Bit's (ring slots, stud holes), likewise.
+  function anyFill(v) { return !!(v.compOn && !v.nestOn && (v.compFills || []).some(function (k) { return k && k !== 'open'; })); }
+  function jewelFeeds(v) { return magnetFeeds(Object.assign({}, v, { magTool: v.jewelTool })); }
+  function jewelInBox(v) { return !!(anyFill(v) && state.changer && toolEntry(v.jewelTool)); }
   function feedsOf(v) {
-    var t = toolEntry(v.tool), more = edgesInBox(v) || cornersInBox(v) || magnetsInBox(v);
+    var t = toolEntry(v.tool), more = edgesInBox(v) || cornersInBox(v) || magnetsInBox(v) || jewelInBox(v);
     return { feed: v.feed, plunge: v.plunge, rpm: v.rpm, delay: v.delay, doc: v.doc, stepoverPct: v.stepoverPct, safeZ: state.safeZ,
-             toolNumber: (state.atc || more) && t ? t.n : 0, edges: edgesInBox(v) ? edgeFeeds(v) : null, corners: cornersInBox(v) ? cornerFeeds(v) : null, magnets: magnetsInBox(v) ? magnetFeeds(v) : null };
+             toolNumber: (state.atc || more) && t ? t.n : 0, edges: edgesInBox(v) ? edgeFeeds(v) : null, corners: cornersInBox(v) ? cornerFeeds(v) : null, magnets: magnetsInBox(v) ? magnetFeeds(v) : null, detail: jewelInBox(v) ? jewelFeeds(v) : null };
   }
 
   // ---------- Previews ----------
@@ -4944,6 +5090,20 @@ if (typeof module !== 'undefined' && module.exports) {
         pc.lines.forEach(function (l) { out += '<line x1="' + (cx + l.x0 * s).toFixed(2) + '" y1="' + (cy - l.y0 * s).toFixed(2) + '" x2="' + (cx + l.x1 * s).toFixed(2) + '" y2="' + (cy - l.y1 * s).toFixed(2) + '" stroke-width="' + sw + '"/>'; });
         if (pc.ring > 0) out += '<circle cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) + '" r="' + (pc.ring * s).toFixed(2) + '" stroke-width="' + sw + '"/>';
         out += '</g>';
+      }
+      // Ring slots and stud holes: each filled compartment's bed (wood),
+      // its slots and holes cut into it. Each compartment can be tapped
+      // to pick it for its Fill; the picked one outlined.
+      if (h.name === 'base' && plan.compartments && el.id === 'cb-top') {
+        plan.compartments.cells.forEach(function (c, i) {
+          var ccx = cx + c.dx * s, ccy = cy - c.dy * s, d = shapePath(c.shape, 0, ccx, ccy, s);
+          if (c.fill) {
+            out += '<path class="cb-bed" d="' + d + '"/>';
+            (c.slots || []).forEach(function (sl) { out += '<path class="cb-cut" d="' + shapePath({ kind: 'rect', hx: sl.hx, hy: sl.hy, cr: Math.min(sl.hx, sl.hy) }, 0, ccx + sl.x * s, ccy - sl.y * s, s) + '"/>'; });
+            (c.holes || []).forEach(function (hp) { out += '<circle class="cb-cut" cx="' + (ccx + hp.x * s).toFixed(2) + '" cy="' + (ccy - hp.y * s).toFixed(2) + '" r="' + (plan.compartments.jewel.o.holeDiameter / 2 * s).toFixed(2) + '"/>'; });
+          }
+          out += '<path class="cb-cell' + (i === state.pick && $('cb-comp-on').checked ? ' cb-picked' : '') + '" data-cell="' + i + '" d="' + d + '"><title>' + (plan.compartments.cells.length === 1 ? 'The whole inside' : 'Compartment ' + (i + 1)) + ': tap to pick it for its Fill</title></path>';
+        });
       }
       // Rounded floor corners: a band as wide as the cove.
       plan.corners[h.name].forEach(function (k) {
@@ -5218,7 +5378,7 @@ if (typeof module !== 'undefined' && module.exports) {
       var opts = state.tools.map(function (t) {
         return '<option value="' + t.n + '">T' + t.n + (t.name ? ' ' + t.name.replace(/</g, '&lt;') : '') + ' (' + fmt(t.mm) + ' ' + unit() + ')</option>';
       }).join('');
-      [['cb-tool', 'tool', 'Type a size'], ['cb-etool', 'edgeTool', 'Type its size'], ['cb-ctool', 'cornerTool', 'Type its size'], ['cb-mtool', 'magTool', 'The box\u2019s bit']].forEach(function (x) {
+      [['cb-tool', 'tool', 'Type a size'], ['cb-etool', 'edgeTool', 'Type its size'], ['cb-ctool', 'cornerTool', 'Type its size'], ['cb-mtool', 'magTool', 'The box\u2019s bit'], ['cb-jtool', 'jewelTool', 'The box\u2019s bit']].forEach(function (x) {
         var sel = $(x[0]), keep = sel.value || state.v[x[1]] || '';
         sel.innerHTML = '<option value="">' + x[2] + '</option>' + opts;
         if (toolEntry(keep)) sel.value = String(keep);
@@ -5236,6 +5396,7 @@ if (typeof module !== 'undefined' && module.exports) {
     'cb-tool': { none: 'Type a size', prefer: null },
     'cb-etool': { none: 'Type its size', prefer: function (t) { return t.vAngle != null || /round\s*-?over/i.test(t.name); } },
     'cb-mtool': { none: 'The box\u2019s bit', prefer: function (t) { return t.vAngle == null && t.type !== 'ball' && t.type !== 'drill' && t.mm < 4; } },
+    'cb-jtool': { none: 'The box\u2019s bit', prefer: function (t) { return t.vAngle == null && t.type !== 'ball' && t.type !== 'drill' && t.mm < 4; } },
     'cb-ctool': { none: 'Type its size', prefer: function (t) { return t.type === 'ball' || t.cornerR > 0 || /\b(ball|bowl|bull|core\s*box|round\s*nose)/i.test(t.name); } }
   };
   var pop = { id: null, active: 0, items: [] };
@@ -5526,10 +5687,28 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-ev-fields').hidden = $('cb-slope-row').hidden = v.edgeBit === 'round'; $('cb-eround-fields').hidden = v.edgeBit !== 'round';
     $('cb-comp-grid').hidden = $('cb-comp-sizes').hidden = v.compLayout === 'wedges'; $('cb-comp-wedge').hidden = $('cb-comp-wsizes').hidden = v.compLayout !== 'wedges';
     var pc = plan.compartments;
+    // Fills: one for each compartment (a 1 x 1 grid: the whole inside).
+    var nCells = pc ? pc.cells.length : v.compLayout !== 'wedges' && Math.round(v.compRows) * Math.round(v.compCols) === 1 ? 1 : 0;
+    var FILL_SAY = { open: 'Open', rings: 'Ring Slots', studs: 'Stud Holes', both: 'Slots & Holes' };
+    $('cb-fill-fields').hidden = !v.compOn || v.nestOn || !nCells;
+    if (state.pick >= nCells) state.pick = 0;
+    var fillOf = function (i) { var k = state.fills[i]; return FILL_SAY[k] ? k : 'open'; };
+    var pickHtml = Array.from({ length: nCells }, function (_, i) { return '<option value="' + i + '">' + (nCells === 1 ? 'The whole inside' : 'Compartment ' + (i + 1)) + ': ' + FILL_SAY[fillOf(i)] + '</option>'; }).join('');
+    if ($('cb-fill-pick').innerHTML !== pickHtml) $('cb-fill-pick').innerHTML = pickHtml;
+    $('cb-fill-pick').value = String(state.pick);
+    setSeg('cb-fill', fillOf(state.pick));
+    var usedFills = Array.from({ length: nCells }, function (_, i) { return fillOf(i); }).concat([fillOf(state.pick)]);
+    $('cb-fill-slots').hidden = !usedFills.some(function (k) { return k === 'rings' || k === 'both'; });
+    $('cb-fill-holes').hidden = !usedFills.some(function (k) { return k === 'studs' || k === 'both'; });
+    $('cb-jtool-field').hidden = !state.changer;
+    var jt = toolEntry(v.jewelTool), jf = jewelInBox(v) && jewelFeeds(v);
+    var jewelSay = !(pc && pc.jewel) ? '' : ' The slots and holes: ' + (jf ? 'cut after the outlines, the program changes to T' + jt.n + ', feed ' + (state.imperial ? Math.round(jf.feed / 25.4) + ' in/min' : Math.round(jf.feed) + ' mm/min') + (jf.rpm > 0 ? ', ' + Math.round(jf.rpm) + ' RPM' : '') + '.' + (toolEntry(v.tool) ? '' : ' Pick the box\u2019s bit from the Tool Library too, so the program starts by changing back to it.')
+      : 'cut with the box\u2019s bit' + (state.changer ? '; pick a smaller Detail Bit to have the program change to it after the outlines.' : '.'));
     $('cb-comp-note').textContent = !v.compOn ? 'Dividers left standing in the base, carved from the same wood: nothing to glue. Not with a Glued-On Floor.'
       : v.nestOn ? 'Not for a nested set: the boxes inside are its compartments.'
-      : !pc ? (v.compLayout === 'wedges' ? 'Two or more Sections make compartments.' : 'More than one Row or Column makes compartments.')
-      : pc.cells.length + ' compartments' + (pc.layout === 'grid' ? compSizes(pc.size) : pc.size.angles.some(function (a) { return Math.abs(a - pc.size.angle) > 0.05; }) ? ': sections ' + pc.size.angles.map(function (a) { return +a.toFixed(1) + '\u00b0'; }).join(', ') + ' round, counterclockwise from the first divider' : '') + '; dividers ' + fmt(pc.height) + ' ' + unit() + ' high' + (v.compHeight > 0 ? '' : ' (full: ' + (pc.full > 0 ? 'their top ' + fmt(pc.full) + ' ' + unit() + ' under the ' + (v.lipOn === 'lid' ? 'rim, for the lid\u2019s lip' : 'lip\u2019s top') + ')' : 'up to the lip\u2019s top)')) + '.';
+      : !pc ? (v.compLayout === 'wedges' ? 'Two or more Sections make compartments.' : 'More than one Row or Column makes compartments; or give the whole inside a Fill.')
+      : pc.cells.length === 1 ? 'The whole inside, as one compartment.' + jewelSay
+      : pc.cells.length + ' compartments' + (pc.layout === 'grid' ? compSizes(pc.size) : pc.size.angles.some(function (a) { return Math.abs(a - pc.size.angle) > 0.05; }) ? ': sections ' + pc.size.angles.map(function (a) { return +a.toFixed(1) + '\u00b0'; }).join(', ') + ' round, counterclockwise from the first divider' : '') + '; dividers ' + fmt(pc.height) + ' ' + unit() + ' high' + (v.compHeight > 0 ? '' : ' (full: ' + (pc.full > 0 ? 'their top ' + fmt(pc.full) + ' ' + unit() + ' under the ' + (v.lipOn === 'lid' ? 'rim, for the lid\u2019s lip' : 'lip\u2019s top') + ')' : 'up to the lip\u2019s top)')) + '.' + jewelSay;
     var pt = plan.tray, TRAY0 = 'A dish in the lid\u2019s top. That\u2019s the board\u2019s underside, so it\u2019s carved first with the board turned over: Cut Tray (Turned Over), then turn the board over end for end onto two dowel pins and Cut Both, Side by Side.';
     $('cb-tray-note').textContent = !v.trayOn ? TRAY0
       : v.nestOn ? 'Not for a nested set.'
@@ -5720,7 +5899,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // preview as it's given (Auto Sizes on), Cancel puts the settings back.
   var GUIDE_QS = ['kind', 'size', 'look', 'inside', 'lid', 'finish', 'recipe'];
   var guide = { at: 0, answers: null, before: null, said: [], timer: null };
-  var TOOL_KEYS = [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool']];
+  var TOOL_KEYS = [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool']];
   function machineOf() { return state.atc ? 'atc' : state.changer ? 'manual' : 'none'; }
   function loadSettings(from) {
     restore(from);
@@ -5910,7 +6089,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // ---------- Start: presets, and your own saved settings ----------
   // A preset sets the box and its options (Auto Sizes fills in the rest
   // for your stock, bit and material); saved settings bring back all.
-  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidHeight: null,
+  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, compFills: [], compPick: 0, slotWidth: null, holeDiameter: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidHeight: null,
     notchCount: 1, notchAngle: 0, slopeHeight: null, bottomBoard: null, bottomStep: null, bottomOversize: null, lidStyle: 'carved', bottomStyle: 'plug', bottomRabbet: null, bottomRecess: null };
   // Each shows off an option or two.
   var PRESETS = [
@@ -5918,6 +6097,7 @@ if (typeof module !== 'undefined' && module.exports) {
     { name: 'Trinket box, round 3\", 3 wedge compartments', v: { shape: 'circle', diameter: 76.2, compOn: true, compLayout: 'wedges', compSections: 3, compAngle: 0, edgesOn: true, edgeBit: 'v' } },
     { name: 'Keepsake box, 6\" \u00d7 4\", magnets, chamfered edges', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1, edgesOn: true, edgeBit: 'v' } },
     { name: 'Jewelry box, 7\" \u00d7 5\", 6 compartments, rounded floors', v: { shape: 'rect', length: 177.8, width: 127, cornerRadius: 12.7, compOn: true, compLayout: 'grid', compRows: 2, compCols: 3, cornersOn: true, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1 } },
+    { name: 'Ring and earring box, 6\" \u00d7 4\", ring slots, stud holes', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 12.7, compOn: true, compLayout: 'grid', compRows: 2, compCols: 2, compFills: ['rings', 'open', 'studs', 'both'], bedDepth: 6.35, holeDepth: 6.35, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, notchOn: true, notchCount: 1 } },
     { name: 'Valet tray box, 6\" \u00d7 4\", lid tray, magnets', v: { shape: 'rect', length: 152.4, width: 101.6, cornerRadius: 15.875, trayOn: true, trayDepth: 6.35, trayPin: 6.35, magOn: true, magCount: 4, magDiameter: 8, magDepth: 3.2, edgesOn: true, edgeBit: 'v', trayEdge: 0.5 } },
     { name: 'Tea box, 8\" \u00d7 5\", 3 compartments, sloped lip', v: { shape: 'rect', length: 203.2, width: 127, cornerRadius: 15.875, compOn: true, compLayout: 'grid', compRows: 1, compCols: 3, edgesOn: true, edgeBit: 'v', slope: true, slopeHeight: null, notchOn: true, notchCount: 2 } },
     { name: 'Hexagon box, 4\", sloped lip, chamfered edges', v: { shape: 'poly', sides: 6, flats: 101.6, cornerRadius: 6.35, edgesOn: true, edgeBit: 'v', slope: true, slopeHeight: null } },
@@ -5954,7 +6134,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // A preset's corners are its own; saved settings say theirs.
     if (v.charAt(0) === 'p') { from.cornerOwn = PRESETS[i].v.cornerRadius != null ? PRESETS[i].v.cornerRadius : null; from.lipOwn = false; }
     restore(from);
-    [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
+    [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
     if (v.charAt(0) === 's') { $('cb-save-name').value = state.saved[i].name; }
     showPickers();
     if (state.feedsAuto && v.charAt(0) === 'p') fillFeeds();
@@ -6049,6 +6229,7 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-nest-cut').value = String(saved.nestOn && saved.nestCut > 0 ? saved.nestCut : 0);
     $('cb-mag-on').checked = !!saved.magOn; $('cb-notch-on').checked = !!saved.notchOn; $('cb-comp-on').checked = !!saved.compOn;
     $('cb-tray-on').checked = !!saved.trayOn; $('cb-tray-round').checked = !!saved.trayRound;
+    state.fills = Array.isArray(saved.compFills) ? saved.compFills.slice() : []; state.pick = saved.compPick > 0 ? Math.round(saved.compPick) : 0;
     if (saved.material) $('cb-material').value = saved.material;
     $('cb-style').value = saved.style || 'average';
     if (saved.flutes) $('cb-flutes').value = String(saved.flutes); else $('cb-flutes').value = '2';
@@ -6184,6 +6365,8 @@ if (typeof module !== 'undefined' && module.exports) {
       $(id).addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('[data-field]');
         if (t) { closeBig(); focusField(t.getAttribute('data-field')); return; }
+        var cell = e.target.closest && e.target.closest('[data-cell]');
+        if (cell && !(bigDown && Math.hypot(e.clientX - bigDown.x, e.clientY - bigDown.y) > 5)) { state.pick = +cell.getAttribute('data-cell'); update(true); return; }
         // A click on a blank spot (not the end of a drag): enlarged, or back.
         if (bigDown && Math.hypot(e.clientX - bigDown.x, e.clientY - bigDown.y) > 5) return;
         setBig($(id).closest('.cb-view'), !$(id).closest('.cb-big'));
@@ -6216,6 +6399,16 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-corners-only').addEventListener('click', function () { generate('corners'); });
     $('cb-ctool').addEventListener('change', pickCornerTool);
     $('cb-mtool').addEventListener('change', function () { update(true); });
+    $('cb-jtool').addEventListener('change', function () { update(true); });
+    // A compartment's Fill: for the one picked (in the list, or tapped in the top view).
+    $('cb-fill-pick').addEventListener('change', function () { state.pick = +$('cb-fill-pick').value || 0; update(true); });
+    ROOT.querySelectorAll('#cb-fill button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        while (state.fills.length < state.pick) state.fills.push('open');
+        state.fills[state.pick] = b.dataset.v;
+        update(true);
+      });
+    });
     $('cb-etool').addEventListener('change', pickEdgeTool);
     ['cb-material', 'cb-style', 'cb-flutes'].forEach(function (id) { $(id).addEventListener('change', function () { fillFeeds(); update(true); }); });
     $('cb-tool').addEventListener('change', pickTool);
@@ -6376,7 +6569,7 @@ if (typeof module !== 'undefined' && module.exports) {
     [/^Magnets: the count|even number of magnets|^Too many magnets/, 'cb-mag-n'], [/^Magnet hole depth|^Magnet holes too deep/, 'cb-mag-depth'],
     [/Lip Thickness/, 'cb-lip-w'], [/Lip Height/, 'cb-lip-h'], [/Clearance/, 'cb-clear'], [/Corner Radius|ends are too tight|Point/, 'cb-corner'],
     [/^Floor Board/, 'cb-bot-t'], [/^Locating Step/, 'cb-bot-step'], [/^Oversize/, 'cb-bot-over'], [/Glued-On Floor/, 'cb-bot-on'], [/^Height/, 'cb-height'], [/Base Floor|floor/, 'cb-floor'], [/Lid Top/, 'cb-top-t'], [/Lid Height/, 'cb-lid-h'], [/Lid Board/, 'cb-lid-stock'], [/Gap Between|Gap/, 'cb-gap'], [/Edge Margin/, 'cb-margin'],
-    [/[Tt]abs/, 'cb-tab-n'], [/^The Magnet Bit|than the Magnet Bit/, 'cb-mtool-row'], [/[Mm]agnet/, 'cb-mag-d'], [/[Nn]otch/, 'cb-notch-w'], [/Lead-In/, 'cb-ein'], [/Inside Rim/, 'cb-epk'], [/seam/, 'cb-eout'],
+    [/[Tt]abs/, 'cb-tab-n'], [/Slot Width/, 'cb-slot-w'], [/Hole Diameter/, 'cb-hole-d'], [/Slot Spacing/, 'cb-slot-sp'], [/Slot Depth|^Ring Slots: they reach/, 'cb-slot-d'], [/Hole Spacing/, 'cb-hole-sp'], [/Hole Depth|^Stud Holes: they reach/, 'cb-hole-depth'], [/Bed Depth/, 'cb-bed'], [/too small for (ring slots|stud holes|slots and holes)/, 'cb-fill-pick'], [/^The Magnet Bit|than the Magnet Bit/, 'cb-mtool-row'], [/[Mm]agnet/, 'cb-mag-d'], [/[Nn]otch/, 'cb-notch-w'], [/Lead-In/, 'cb-ein'], [/Inside Rim/, 'cb-epk'], [/seam/, 'cb-eout'],
     [/^Corners: the radius/, 'cb-crad'], [/Corners:/, 'cb-cdiam'], [/Stock Thickness|stock thickness/, 'cb-stock'], [/Wall/, 'cb-wall'], [/Bit Diameter|bit/, 'cb-bit']];
   // The name it starts with first ("Wall must be at least ... Lip Thickness"), else any it uses.
   function problemField(p) {
