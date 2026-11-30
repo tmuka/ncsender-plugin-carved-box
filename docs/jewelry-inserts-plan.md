@@ -1,4 +1,4 @@
-# Ring Slots and Stud Holes: plan (built; the slots' top edges and the side view are later)
+# Ring Slots and Stud Holes: plan (built; the slots' top edges are later)
 
 Jewelry compartments: some compartments aren't hollowed out to the floor. They're left as a raised bed of wood with ring slots or earring stud holes cut into it, all carved from the same board.
 

@@ -5320,6 +5320,34 @@ if (typeof module !== 'undefined' && module.exports) {
       });
       if (pc.ring > 0) cuts.push(pc.ring, -pc.ring);
       cuts.forEach(function (x) { if (Math.abs(x) < Ri) out += band(Math.max(-Ri, x - pc.thickness / 2), Math.min(Ri, x + pc.thickness / 2), 'cb-wood'); });
+      // Each compartment the section crosses: a filled one's bed, and the
+      // rounded floor corners at its walls (the bed's, on a filled one).
+      // (Not when the section runs along a divider: it's solid there.)
+      var along = pc.lines.some(function (l) { return Math.abs(l.y0) < 1e-6 && Math.abs(l.y1) < 1e-6; });
+      if (!along) {
+        var ht = pc.thickness / 2, walls = cuts.filter(function (x) { return Math.abs(x) + ht < Ri; }).sort(function (a, b) { return a - b; });
+        var edgesX = [-Ri].concat(walls.reduce(function (a, x) { return a.concat([x - ht, x + ht]); }, [])).concat([Ri]);
+        var rcS = o.corners && plan.corners.base.length ? o.corners.radius : 0, J = pc.jewel && pc.jewel.o;
+        var pts = function (p) { return p.map(function (q) { return X(q[0]).toFixed(2) + ',' + Y(q[1]).toFixed(2); }).join(' '); };
+        for (var g = 0; g + 1 < edgesX.length; g += 2) {
+          var x0 = edgesX[g], x1 = edgesX[g + 1], m = (x0 + x1) / 2;
+          if (x1 - x0 < 0.5) continue;
+          var cell = pc.cells.filter(function (c) { return shapeDistance(c.shape, 0, m - c.dx, -c.dy) <= 0; })[0];
+          if (!cell) continue;
+          var fy = dy0;
+          if (cell.fill && J) {
+            fy = dy1 - J.bed;
+            if (fy - dy0 > 1e-6) out += '<rect class="cb-wood" data-field="cb-bed" x="' + X(x0).toFixed(2) + '" y="' + Y(fy).toFixed(2) + '" width="' + ((x1 - x0) * s).toFixed(2) + '" height="' + ((fy - dy0) * s).toFixed(2) + '"><title>The bed, Bed Depth below the dividers’ top</title></rect>';
+          }
+          // The corner bit's cove at each wall, no taller than the wall.
+          var r = (cell.fill ? cell.cove : true) ? Math.min(rcS, dy1 - fy, (x1 - x0) / 2) : 0;
+          if (r > 1e-6) [[x0, 1], [x1, -1]].forEach(function (wd) {
+            var w0 = wd[0], dir = wd[1], arc = [[w0, fy]];
+            for (var k = 0; k <= 8; k++) { var t = k / 8 * Math.PI / 2; arc.push([w0 + dir * r * (1 - Math.cos(t)), fy + r * (1 - Math.sin(t))]); }
+            out += '<polygon class="cb-wood" data-field="cb-crad" points="' + pts(arc) + '"/>';
+          });
+        }
+      }
     }
     return out;
     }
