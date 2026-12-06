@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Libraries:** ncsender-unit-input 0.1.9 and the ncsender-feeds library (0.2.0) for the starting feeds, instead of a copy of QuickCut's. The - / + buttons are named after their fields' labels for screen readers, a touch scroll that starts on one no longer steps the value, and **-** on an empty field that fills itself in (Height, Lid Height, Lid Board and the others that show a value in gray) leaves it empty instead of writing 0. Starting feeds change only for bits of 1.5 mm and under: a 1/32" or 1 mm bit in hardwood or aluminum turns faster with a lighter feed so its chip stays the material's (aluminum, 1 mm single-flute: 24000 RPM, 108 mm/min, was 18000 and 150).
+
 ## 0.7.0: Ring slots and stud holes
 
 - **Ring Slots and Stud Holes:** each compartment can have a **Fill**: **Open**, **Ring Slots**, **Stud Holes**, or **Slots & Holes** (rows of each, alternating). A filled compartment is carved only down to its bed (**Bed Depth** below the dividers' top), with the slots or holes cut into the bed. Pick the compartment in the list or tap it in the top view. **Slot Width**, **Slot Spacing**, **Slot Depth**, **Hole Diameter**, **Hole Spacing**, **Hole Depth**, and a **Detail Bit** (a smaller bit, after a tool change). With one Row and one Column, the whole inside takes the Fill. The note says how big a ring stands in a slot with the lid on. With **Floor Corners** on, a bed's floor corners are rounded too when the Bed Depth is at least the cove's radius + 0.5 mm.
