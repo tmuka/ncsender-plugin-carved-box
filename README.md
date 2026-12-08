@@ -66,4 +66,4 @@ Put the side of the board you want on the outside of the lid face down: the lid'
 
 ## License
 
-GPL-3.0. The starting feeds are QuickCut's (siganberg/ncsender-plugin-quickcut), copied by `npm run sync-quickcut`.
+GPL-3.0. The starting feeds come from the ncsender-feeds library (tmuka/ncsender-feeds, from QuickCut's), pinned to a tag in `package.json` and inlined by `npm run inline`.
