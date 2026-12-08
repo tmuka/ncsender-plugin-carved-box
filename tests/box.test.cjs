@@ -15,9 +15,10 @@ const TRAVEL = 5;
 // (rapid: a G0 that moves sideways or goes down; a G0 straight up is a lift).
 function simulate(gcode) {
   const pts = [];
-  let x = 0, y = 0, z = 5;
+  let x = 0, y = 0, z = 5, sec = '';
   for (const raw of gcode.split('\n')) {
     const line = raw.split(';')[0].trim();
+    if (line[0] === '(') sec = line;
     if (!line || line[0] === '(') continue;
     // Up to the machine's safe height: far over the stock.
     if (/G53/.test(line)) { if (/Z/.test(line)) z = SAFE; continue; }
@@ -28,7 +29,7 @@ function simulate(gcode) {
     if (g === 0 || g === 1) {
       const n = Math.max(1, Math.ceil(Math.hypot(nx - x, ny - y, nz - z) / 0.5));
       const rapid = g === 0 && (nx !== x || ny !== y || nz < z), sideways = g === 0 && (nx !== x || ny !== y);
-      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g });
+      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g, sec });
     } else if (g === 2 || g === 3) {
       const cx = x + w.I, cy = y + w.J, r = Math.hypot(x - cx, y - cy);
       let a0 = Math.atan2(y - cy, x - cx), a1 = Math.atan2(ny - cy, nx - cx);
@@ -37,7 +38,7 @@ function simulate(gcode) {
       const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / 0.5));
       for (let k = 1; k <= n; k++) {
         const a = a0 + (a1 - a0) * k / n;
-        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g });
+        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g, sec });
       }
     }
     x = nx; y = ny; z = nz;
@@ -196,6 +197,17 @@ test('with a Finish Allowance: the floor roughed short, the lap a hair over it, 
   assert.ok(Math.abs(far - (inside.t - rb)) < 0.05, 'out to the wall: ' + far + ' vs ' + (inside.t - rb));
   // Order: the lap, then the floor.
   assert.ok(gcode.indexOf('(Base: inside: finishing lap)') < gcode.indexOf('(Base: inside: its floor, out to the wall)'));
+  // The lip's shoulder: its floor out to the lip's wall (where a ridge would stop the lid closing).
+  const lid = plan.halves.find((h) => h.name === 'lid'), sh = lid.cuts.find((c) => c.what === 'shoulder round the lip'), shZ = sh.z0 - sh.depth;
+  const shPts = simulate(gcode.slice(gcode.indexOf('(Lid: shoulder round the lip: its floor, out to the walls)'))).filter((p) => !p.rapid && Math.abs(p.z - shZ) < 1e-6 && /out to the walls/.test(p.sec));
+  const LS = lid.shape || lid.plan.shape, nearLip = Math.min(...shPts.map((p) => shapeDistance(LS, 0, p.x - lid.at.x, p.y - lid.at.y)));
+  assert.ok(Math.abs(nearLip - (sh.tIn + rb)) < 0.05, 'shoulder floor out to the lip: ' + nearLip + ' vs ' + (sh.tIn + rb));
+  // A pocket inside one roughed short starts on the wood left there, not under it.
+  const cp = boxPlan({ finish: 0.3, lipOn: 'lid', corners: { diameter: 6.35, radius: 3.175 } }), cg = boxProgram(cp, FEEDS).gcode;
+  const cin = cp.halves.find((h) => h.name === 'base').cuts.find((c) => c.what === 'inside');
+  const cpts = simulate(cg.slice(cg.indexOf('(Base: inside, its floor short of the corners)'))), plunge = cpts.slice(0, cpts.findIndex((p) => p.g === 3)).filter((p) => p.g === 1);
+  const startZ = Math.min(...plunge.map((p) => p.z));
+  assert.ok(Math.abs(startZ - (cin.z0 - cin.depth + 0.3)) < 1e-3, 'the corners\' pocket plunges to ' + startZ);
 });
 
 test('every floor is cleared all over, at any stepover', () => {
@@ -600,7 +612,7 @@ test('the finishing pass: roughing leaves the allowance, a lap cleans each wall,
         const between = near.filter((p) => here(p) && (inward ? at(p, t) > -fin + eps && at(p, t) < eps : at(p, t) < fin - eps && at(p, t) > -eps));
         // Roughing (G3) only outside the allowance; with a G3 finish, only on the wall itself;
         // but the floor pass after the lap, at the floor (within the allowance over it), out to the wall.
-        const floor = Math.min(...between.map((p) => p.z)), rough = (p) => !(p.g === 0 && !p.rapid) && !(p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps) && p.z > floor + fin + eps;
+        const rough = (p) => !(p.g === 0 && !p.rapid) && !(p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps) && !/its floor, out to the wall/.test(p.sec);
         assert.ok(!between.some(rough), h.name + ' roughed into the allowance at ' + t.toFixed(2) + ': ' + JSON.stringify(between.find(rough)));
         assert.ok(between.some((p) => p.g === finishG && Math.abs(at(p, t)) < eps), h.name + ' wall at ' + t.toFixed(2) + ' not finished (G' + finishG + ')');
       }

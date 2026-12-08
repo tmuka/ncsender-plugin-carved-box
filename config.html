@@ -4385,9 +4385,14 @@ function boxProgram(plan, f, only) {
   // the middle (a circle, or a slot's center line out and back) out to the
   // bit a radius inside the wall.
   function pocket(cx, cy, cut) {
+    // A pocket inside one roughed short, from that one's floor down: it
+    // starts on the wood left there, not under it.
+    var under = later && later.short.filter(function(f) { return Math.abs(f.z - cut.z0) < 1e-6 && shapeDistance(f.S, f.t, cx - f.cx, cy - f.cy) < 0; })[0];
+    if (under) cut = Object.assign({}, cut, { z0: cut.z0 + under.leave, depth: cut.depth + under.leave });
     var S = cut.shape || HS, rough = roughOf(cut), fin = cut.finish > 0 && rough !== cut;
     if (S.kind === 'outline') pocketOutline(cx, cy, rough, S);
     else pocketRough(cx, cy, rough, S);
+    if (later && rough !== cut) later.short.push({ z: cut.z0 - cut.depth, leave: cut.depth - rough.depth, S: S, t: cut.t, cx: cx, cy: cy });
     // The floor: after the wall's lap (which stops a hair over it), out to
     // the finished wall, so the whole floor is cut at the same light load
     // and nothing is left standing along the wall's foot. A step's: from
@@ -4690,7 +4695,7 @@ function boxProgram(plan, f, only) {
     startBit(null, false);
     plan.halves.forEach(function(h) {
       HS = h.shape || h.plan.shape;
-      later = { floors: [], laps: [] };
+      later = { floors: [], laps: [], short: [] };
       var run = function(cut) {
         comment(cap(h.label) + ': ' + cut.what);
         (cut.op === 'pocket' ? pocket : cut.op === 'profile' ? profile : ring)(h.at.x + (cut.dx || 0), h.at.y + (cut.dy || 0), cut);
@@ -4757,7 +4762,7 @@ function boxSize(p, mm3, unit) {
 if (typeof module !== 'undefined' && module.exports) {
   var shapeLib = require('./box-shape.cjs');
   var shapeLoops = shapeLib.shapeLoops, loopNearest = shapeLib.loopNearest, inLoop = require('./box-outline.cjs').inLoop;
-  var shapeLoop = shapeLib.shapeLoop, shapeDeepest = shapeLib.shapeDeepest, loopLength = shapeLib.loopLength, loopPart = shapeLib.loopPart, loopPoint = shapeLib.loopPoint;
+  var shapeDistance = shapeLib.shapeDistance, shapeLoop = shapeLib.shapeLoop, shapeDeepest = shapeLib.shapeDeepest, loopLength = shapeLib.loopLength, loopPart = shapeLib.loopPart, loopPoint = shapeLib.loopPoint;
   module.exports = { boxProgram: boxProgram, MAX_LINES: MAX_LINES };
 }
 /* END lib/box-gcode.cjs */
