@@ -9,13 +9,16 @@ const { shapeDistance, shapeLoop, shapeLoops, loopLength, loopPoint } = require(
 const FEEDS = { feed: 1500, plunge: 400, rpm: 18000, delay: 2, doc: 2, stepoverPct: 40, toolNumber: 0 };
 
 const SAFE = 1000;
+// Between cuts, the bit moves sideways this high over the stock.
+const TRAVEL = 5;
 // The bit center's path, sampled every half mm or so: { x, y, z, rapid }
 // (rapid: a G0 that moves sideways or goes down; a G0 straight up is a lift).
 function simulate(gcode) {
   const pts = [];
-  let x = 0, y = 0, z = 5;
+  let x = 0, y = 0, z = 5, sec = '';
   for (const raw of gcode.split('\n')) {
     const line = raw.split(';')[0].trim();
+    if (line[0] === '(') sec = line;
     if (!line || line[0] === '(') continue;
     // Up to the machine's safe height: far over the stock.
     if (/G53/.test(line)) { if (/Z/.test(line)) z = SAFE; continue; }
@@ -26,7 +29,7 @@ function simulate(gcode) {
     if (g === 0 || g === 1) {
       const n = Math.max(1, Math.ceil(Math.hypot(nx - x, ny - y, nz - z) / 0.5));
       const rapid = g === 0 && (nx !== x || ny !== y || nz < z), sideways = g === 0 && (nx !== x || ny !== y);
-      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g });
+      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g, sec });
     } else if (g === 2 || g === 3) {
       const cx = x + w.I, cy = y + w.J, r = Math.hypot(x - cx, y - cy);
       let a0 = Math.atan2(y - cy, x - cx), a1 = Math.atan2(ny - cy, nx - cx);
@@ -35,7 +38,7 @@ function simulate(gcode) {
       const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / 0.5));
       for (let k = 1; k <= n; k++) {
         const a = a0 + (a1 - a0) * k / n;
-        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g });
+        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g, sec });
       }
     }
     x = nx; y = ny; z = nz;
@@ -140,9 +143,14 @@ function check(input, extra) {
     assert.match(l, /^[\x20-\x7e]*$/, l);
   }
   const pts = simulate(gcode);
+  // Sideways moves between cuts stay over where the bit cuts (clear of
+  // clamps outside it).
+  const box = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  for (const p of pts) if (p.g !== 0 && p.z < SAFE) ['x', 'y'].forEach((k, i) => { box[i][0] = Math.min(box[i][0], p[k]); box[i][1] = Math.max(box[i][1], p[k]); });
+  for (const p of pts) if (p.sideways && p.z < SAFE) ['x', 'y'].forEach((k, i) => assert.ok(p[k] >= box[i][0] - 1e-6 && p[k] <= box[i][1] + 1e-6, 'a move between cuts outside the cut area: ' + JSON.stringify(p)));
   for (const p of pts) {
     assert.ok(!(p.rapid && p.z < -1e-6), 'a rapid below the stock top');
-    if (p.rapid && p.z < SAFE) assert.ok(!p.sideways, 'a move sideways under safe height: ' + JSON.stringify(p));
+    if (p.rapid && p.z < TRAVEL - 1e-6) assert.ok(!p.sideways, 'a move sideways under the travel height: ' + JSON.stringify(p));
     // The half it's nearest (inside, or closest outside its outline).
     const near = (h) => shapeDistance(h.shape || h.plan.shape, 0, p.x - h.at.x, p.y - h.at.y);
     const half = plan.halves.reduce((a, b) => near(a) <= near(b) ? a : b);
@@ -169,6 +177,37 @@ test('rectangles: long either way, square, a slot-like inside, rounded right out
   check({ shape: 'rect', length: 100, width: 20, cornerRadius: 6, wall: 6, lipWidth: 2, gap: 12 });
   check({ shape: 'rect', length: 80, width: 50, cornerRadius: 25 });
   check({ shape: 'rect', length: 120, width: 80, cornerRadius: 10, bit: 6.35, wall: 9, lipWidth: 3, gap: 20, tabs: null });
+});
+
+test('with a Finish Allowance: the floor roughed short, the lap a hair over it, then the floor out to the wall', () => {
+  const plan = boxPlan({ finish: 0.3, lipOn: 'lid' });
+  assert.deepEqual(plan.problems, []);
+  const { gcode } = boxProgram(plan, FEEDS);
+  const rb = plan.o.bit / 2, base = plan.halves.find((h) => h.name === 'base'), inside = base.cuts.find((c) => c.what === 'inside');
+  const floorZ = inside.z0 - inside.depth;
+  // Each section's points, by its comment.
+  const part = (name) => simulate(gcode.slice(gcode.indexOf('(Base: ' + name + ')'), gcode.indexOf('\n(', gcode.indexOf('(Base: ' + name + ')') + 1))).filter((p) => !p.rapid);
+  const low = (pts) => Math.min(...pts.map((p) => p.z));
+  assert.ok(Math.abs(low(part('inside')) - (floorZ + 0.3)) < 1e-3, 'roughing stops the allowance short');
+  assert.ok(Math.abs(low(part('inside: finishing lap')) - (floorZ + 0.1)) < 1e-3, 'the lap stops a hair over the floor');
+  const fl = part('inside: its floor, out to the wall');
+  assert.ok(Math.abs(low(fl) - floorZ) < 1e-3, 'the floor pass at the floor');
+  // It reaches the finished wall: the bit's center a radius inside it.
+  const S = base.shape || base.plan.shape, far = Math.max(...fl.filter((p) => Math.abs(p.z - floorZ) < 1e-6).map((p) => shapeDistance(S, 0, p.x - base.at.x, p.y - base.at.y)));
+  assert.ok(Math.abs(far - (inside.t - rb)) < 0.05, 'out to the wall: ' + far + ' vs ' + (inside.t - rb));
+  // Order: the lap, then the floor.
+  assert.ok(gcode.indexOf('(Base: inside: finishing lap)') < gcode.indexOf('(Base: inside: its floor, out to the wall)'));
+  // The lip's shoulder: its floor out to the lip's wall (where a ridge would stop the lid closing).
+  const lid = plan.halves.find((h) => h.name === 'lid'), sh = lid.cuts.find((c) => c.what === 'shoulder round the lip'), shZ = sh.z0 - sh.depth;
+  const shPts = simulate(gcode.slice(gcode.indexOf('(Lid: shoulder round the lip: its floor, out to the walls)'))).filter((p) => !p.rapid && Math.abs(p.z - shZ) < 1e-6 && /out to the walls/.test(p.sec));
+  const LS = lid.shape || lid.plan.shape, nearLip = Math.min(...shPts.map((p) => shapeDistance(LS, 0, p.x - lid.at.x, p.y - lid.at.y)));
+  assert.ok(Math.abs(nearLip - (sh.tIn + rb)) < 0.05, 'shoulder floor out to the lip: ' + nearLip + ' vs ' + (sh.tIn + rb));
+  // A pocket inside one roughed short starts on the wood left there, not under it.
+  const cp = boxPlan({ finish: 0.3, lipOn: 'lid', corners: { diameter: 6.35, radius: 3.175 } }), cg = boxProgram(cp, FEEDS).gcode;
+  const cin = cp.halves.find((h) => h.name === 'base').cuts.find((c) => c.what === 'inside');
+  const cpts = simulate(cg.slice(cg.indexOf('(Base: inside, its floor short of the corners)'))), plunge = cpts.slice(0, cpts.findIndex((p) => p.g === 3)).filter((p) => p.g === 1);
+  const startZ = Math.min(...plunge.map((p) => p.z));
+  assert.ok(Math.abs(startZ - (cin.z0 - cin.depth + 0.3)) < 1e-3, 'the corners\' pocket plunges to ' + startZ);
 });
 
 test('every floor is cleared all over, at any stepover', () => {
@@ -571,8 +610,10 @@ test('the finishing pass: roughing leaves the allowance, a lap cleans each wall,
       for (const [t, here, finishG, inward] of walls) {
         // Between the allowance and the wall: only the finishing laps (and their lead-ins).
         const between = near.filter((p) => here(p) && (inward ? at(p, t) > -fin + eps && at(p, t) < eps : at(p, t) < fin - eps && at(p, t) > -eps));
-        // Roughing (G3) only outside the allowance; with a G3 finish, only on the wall itself.
-        assert.ok(between.every((p) => p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps), h.name + ' roughed into the allowance at ' + t.toFixed(2) + ': ' + JSON.stringify(between.find((p) => p.g !== finishG && p.g !== 1)));
+        // Roughing (G3) only outside the allowance; with a G3 finish, only on the wall itself;
+        // but the floor pass after the lap, at the floor (within the allowance over it), out to the wall.
+        const rough = (p) => !(p.g === 0 && !p.rapid) && !(p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps) && !/its floor, out to the wall/.test(p.sec);
+        assert.ok(!between.some(rough), h.name + ' roughed into the allowance at ' + t.toFixed(2) + ': ' + JSON.stringify(between.find(rough)));
         assert.ok(between.some((p) => p.g === finishG && Math.abs(at(p, t)) < eps), h.name + ' wall at ' + t.toFixed(2) + ' not finished (G' + finishG + ')');
       }
     }
@@ -580,22 +621,28 @@ test('the finishing pass: roughing leaves the allowance, a lap cleans each wall,
   assert.ok(boxPlan({ finish: 2 }).problems.some((p) => /Finish Allowance/.test(p)));
 });
 
-test('every move sideways is at the machine\'s safe height, after a tool change too', () => {
+test('between cuts the bit travels 5 mm over the stock; the machine\'s safe height to start, for tool changes and at the end', () => {
   const plan = boxPlan({ corners: { diameter: 6.35, radius: 3.175 }, edges: { bit: 'v', angle: 60, diameter: 12.7, vtip: 0.3, outside: 0, inside: 0.5, pocket: 0 }, lipOn: 'lid', wall: 10, finish: 0.3 });
   assert.deepEqual(plan.problems, []);
   const more = { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 };
   for (const [f, only] of [[{ ...FEEDS, safeZ: -5 }], [{ ...FEEDS, toolNumber: 2, corners: more, edges: { ...more, toolNumber: 4 } }], [{ ...FEEDS, safeZ: -12.5, edges: more }, 'edges'], [{ ...FEEDS, corners: more }, 'corners']]) {
     const g = boxProgram(plan, f, only).gcode, lines = g.split('\n').map((l) => l.split(';')[0].trim()).filter((l) => l && l[0] !== '(');
-    let atSafe = false;
+    let up = false, lifts = 0;
     for (const l of lines) {
-      if (/^G53 G0 Z/.test(l)) { atSafe = true; assert.equal(l, 'G53 G0 Z' + (f.safeZ != null ? f.safeZ.toFixed(3) : '0')); continue; }
-      if (/^G0 /.test(l) && /[XY]/.test(l)) assert.ok(atSafe, 'sideways under safe height: ' + l);
-      if (/Z/.test(l) || /^M6/.test(l)) atSafe = false;
+      if (/^G53 G0 Z/.test(l)) { up = true; assert.equal(l, 'G53 G0 Z' + (f.safeZ != null ? f.safeZ.toFixed(3) : '0')); continue; }
+      if (l === 'G0 Z' + TRAVEL.toFixed(3)) { up = true; lifts++; continue; }
+      if (/^G0 /.test(l) && /[XY]/.test(l)) assert.ok(up, 'sideways under the travel height: ' + l);
+      if (/Z/.test(l) || /^M6/.test(l)) up = false;
     }
+    if (!only) assert.ok(lifts > 3, 'no lifts to the travel height');
+    // Safe height: the start, before and after each tool change, the end; never between cuts.
+    const m6 = lines.filter((l) => /^M6/.test(l)).length, safes = lines.filter((l) => /^G53/.test(l)).length;
+    assert.ok(safes <= 2 + 2 * m6, safes + ' lifts to safe height with ' + m6 + ' tool changes');
+    assert.match(lines[lines.length - 2 - (/^M5/.test(lines[lines.length - 2]) ? 1 : 0)], /^G53 G0 Z/);
     // After each tool change: units, absolute and safe height again.
-    const m6 = lines.findIndex((l) => /^M6/.test(l));
-    if (m6 >= 0) { assert.match(lines[m6 + 1], /G21 G90/); assert.match(lines[m6 + 2], /^G53 G0 Z/); }
-    simulate(g).forEach((p) => assert.ok(!(p.sideways && p.z < SAFE), 'sideways move under safe height'));
+    const i6 = lines.findIndex((l) => /^M6/.test(l));
+    if (i6 >= 0) { assert.match(lines[i6 + 1], /G21 G90/); assert.match(lines[i6 + 2], /^G53 G0 Z/); }
+    simulate(g).forEach((p) => assert.ok(!(p.sideways && p.z < TRAVEL - 1e-6), 'sideways move under the travel height'));
   }
 });
 
@@ -719,6 +766,11 @@ test('an outline whose pocket comes apart: each piece cleared on its own, betwee
   assert.ok(shapeLoops(dumbbell, -20).length === 2, 'splits in two');
   const { gcode } = boxProgram(plan, FEEDS);
   const pts = simulate(gcode);
+  // Sideways moves between cuts stay over where the bit cuts (clear of
+  // clamps outside it).
+  const box = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  for (const p of pts) if (p.g !== 0 && p.z < SAFE) ['x', 'y'].forEach((k, i) => { box[i][0] = Math.min(box[i][0], p[k]); box[i][1] = Math.max(box[i][1], p[k]); });
+  for (const p of pts) if (p.sideways && p.z < SAFE) ['x', 'y'].forEach((k, i) => assert.ok(p[k] >= box[i][0] - 1e-6 && p[k] <= box[i][1] + 1e-6, 'a move between cuts outside the cut area: ' + JSON.stringify(p)));
   for (const p of pts) {
     assert.ok(!(p.rapid && p.z < -1e-6), 'a rapid below the stock top');
     const half = plan.halves.reduce((m, n) => Math.hypot(p.x - m.at.x, p.y - m.at.y) <= Math.hypot(p.x - n.at.x, p.y - n.at.y) ? m : n);
@@ -755,7 +807,7 @@ test('ovals and hearts: their ends and notch fit, big offsets, tiny pieces, Test
   for (const stepoverPct of [40, 60]) {
     const input = { shape: 'heart', length: 150, width: 150, cornerRadius: 8 };
     const { plan, pts, gcode } = check(input, { stepoverPct });
-    if (stepoverPct === 40) assert.ok((gcode.match(/^G53 G0 Z/gm) || []).length < 40, 'too many lifts');
+    if (stepoverPct === 40) assert.ok((gcode.match(/^G0 Z5\.000/gm) || []).length < 40, 'too many lifts');
     const rb = plan.o.bit / 2, S = plan.shape;
     for (const half of plan.halves) {
       const floor = half.height - (half.name === 'lid' ? plan.o.top : plan.o.floor);
@@ -992,7 +1044,7 @@ test('the finishing pass reaches every wall: round, rectangle, polygon, oval and
   }
 });
 
-test('finishing: the step floors roughed short, skimmed after all the roughing, then the walls\' laps', () => {
+test('finishing: the step floors roughed short, then after all the roughing the walls\' laps, each followed by its floor out to the wall', () => {
   for (const sh of [{ shape: 'circle', diameter: 80 }, { shape: 'heart', length: 127, width: 120, cornerRadius: 12.7 }]) {
     const i = Object.assign({ stock: 25, bit: 3.175, finish: 0.3 }, sh), a = autoSizes(i, 'hardwood', false);
     delete a.problems;
@@ -1001,10 +1053,11 @@ test('finishing: the step floors roughed short, skimmed after all the roughing, 
     for (const h of plan.halves) {
       const H = h.label.charAt(0).toUpperCase() + h.label.slice(1), withLip = (plan.o.lipOn === h.name);
       const step = withLip ? 'shoulder round the lip' : 'opening widened for the lip';
-      const rough = at(new RegExp('^\\(' + H + ': ' + step + '\\)')), skim = at(new RegExp('^\\(' + H + ': ' + step + ': its floor skimmed'));
+      const rough = at(new RegExp('^\\(' + H + ': ' + step + '\\)')), skim = at(new RegExp('^\\(' + H + ': ' + step + ': its floor, out to the wall'));
       const lastRough = Math.max(...h.cuts.map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + '\\)'))));
-      const laps = h.cuts.filter((c) => c.finish).map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + ': finishing lap')));
-      assert.ok(rough >= 0 && skim > lastRough && laps.every((l) => l > skim), H + ' ' + JSON.stringify([rough, lastRough, skim, laps]));
+      const laps = h.cuts.filter((c) => c.finish || c.finishOut).map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + ': finishing lap')));
+      const ownLap = at(new RegExp('^\\(' + H + ': ' + step + ': finishing lap'));
+      assert.ok(rough >= 0 && laps.every((l) => l > lastRough) && ownLap > lastRough && skim > ownLap, H + ' ' + JSON.stringify([rough, lastRough, ownLap, skim, laps]));
       // The step's roughing stops the allowance over its floor; the skim reaches it.
       const floorZ = -plan.faces[h.name] - (withLip ? plan.lipUp : plan.rabbetDepth);
       const deepest = (from, to) => Math.min(...simulate(lines.slice(from, to).join('\n').replace(/^/, 'G0 Z5\n')).map((p) => p.z));
