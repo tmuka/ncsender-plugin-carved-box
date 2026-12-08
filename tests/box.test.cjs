@@ -9,6 +9,8 @@ const { shapeDistance, shapeLoop, shapeLoops, loopLength, loopPoint } = require(
 const FEEDS = { feed: 1500, plunge: 400, rpm: 18000, delay: 2, doc: 2, stepoverPct: 40, toolNumber: 0 };
 
 const SAFE = 1000;
+// Between cuts, the bit moves sideways this high over the stock.
+const TRAVEL = 5;
 // The bit center's path, sampled every half mm or so: { x, y, z, rapid }
 // (rapid: a G0 that moves sideways or goes down; a G0 straight up is a lift).
 function simulate(gcode) {
@@ -140,9 +142,14 @@ function check(input, extra) {
     assert.match(l, /^[\x20-\x7e]*$/, l);
   }
   const pts = simulate(gcode);
+  // Sideways moves between cuts stay over where the bit cuts (clear of
+  // clamps outside it).
+  const box = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  for (const p of pts) if (p.g !== 0 && p.z < SAFE) ['x', 'y'].forEach((k, i) => { box[i][0] = Math.min(box[i][0], p[k]); box[i][1] = Math.max(box[i][1], p[k]); });
+  for (const p of pts) if (p.sideways && p.z < SAFE) ['x', 'y'].forEach((k, i) => assert.ok(p[k] >= box[i][0] - 1e-6 && p[k] <= box[i][1] + 1e-6, 'a move between cuts outside the cut area: ' + JSON.stringify(p)));
   for (const p of pts) {
     assert.ok(!(p.rapid && p.z < -1e-6), 'a rapid below the stock top');
-    if (p.rapid && p.z < SAFE) assert.ok(!p.sideways, 'a move sideways under safe height: ' + JSON.stringify(p));
+    if (p.rapid && p.z < TRAVEL - 1e-6) assert.ok(!p.sideways, 'a move sideways under the travel height: ' + JSON.stringify(p));
     // The half it's nearest (inside, or closest outside its outline).
     const near = (h) => shapeDistance(h.shape || h.plan.shape, 0, p.x - h.at.x, p.y - h.at.y);
     const half = plan.halves.reduce((a, b) => near(a) <= near(b) ? a : b);
@@ -580,22 +587,28 @@ test('the finishing pass: roughing leaves the allowance, a lap cleans each wall,
   assert.ok(boxPlan({ finish: 2 }).problems.some((p) => /Finish Allowance/.test(p)));
 });
 
-test('every move sideways is at the machine\'s safe height, after a tool change too', () => {
+test('between cuts the bit travels 5 mm over the stock; the machine\'s safe height to start, for tool changes and at the end', () => {
   const plan = boxPlan({ corners: { diameter: 6.35, radius: 3.175 }, edges: { bit: 'v', angle: 60, diameter: 12.7, vtip: 0.3, outside: 0, inside: 0.5, pocket: 0 }, lipOn: 'lid', wall: 10, finish: 0.3 });
   assert.deepEqual(plan.problems, []);
   const more = { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 };
   for (const [f, only] of [[{ ...FEEDS, safeZ: -5 }], [{ ...FEEDS, toolNumber: 2, corners: more, edges: { ...more, toolNumber: 4 } }], [{ ...FEEDS, safeZ: -12.5, edges: more }, 'edges'], [{ ...FEEDS, corners: more }, 'corners']]) {
     const g = boxProgram(plan, f, only).gcode, lines = g.split('\n').map((l) => l.split(';')[0].trim()).filter((l) => l && l[0] !== '(');
-    let atSafe = false;
+    let up = false, lifts = 0;
     for (const l of lines) {
-      if (/^G53 G0 Z/.test(l)) { atSafe = true; assert.equal(l, 'G53 G0 Z' + (f.safeZ != null ? f.safeZ.toFixed(3) : '0')); continue; }
-      if (/^G0 /.test(l) && /[XY]/.test(l)) assert.ok(atSafe, 'sideways under safe height: ' + l);
-      if (/Z/.test(l) || /^M6/.test(l)) atSafe = false;
+      if (/^G53 G0 Z/.test(l)) { up = true; assert.equal(l, 'G53 G0 Z' + (f.safeZ != null ? f.safeZ.toFixed(3) : '0')); continue; }
+      if (l === 'G0 Z' + TRAVEL.toFixed(3)) { up = true; lifts++; continue; }
+      if (/^G0 /.test(l) && /[XY]/.test(l)) assert.ok(up, 'sideways under the travel height: ' + l);
+      if (/Z/.test(l) || /^M6/.test(l)) up = false;
     }
+    if (!only) assert.ok(lifts > 3, 'no lifts to the travel height');
+    // Safe height: the start, before and after each tool change, the end; never between cuts.
+    const m6 = lines.filter((l) => /^M6/.test(l)).length, safes = lines.filter((l) => /^G53/.test(l)).length;
+    assert.ok(safes <= 2 + 2 * m6, safes + ' lifts to safe height with ' + m6 + ' tool changes');
+    assert.match(lines[lines.length - 2 - (/^M5/.test(lines[lines.length - 2]) ? 1 : 0)], /^G53 G0 Z/);
     // After each tool change: units, absolute and safe height again.
-    const m6 = lines.findIndex((l) => /^M6/.test(l));
-    if (m6 >= 0) { assert.match(lines[m6 + 1], /G21 G90/); assert.match(lines[m6 + 2], /^G53 G0 Z/); }
-    simulate(g).forEach((p) => assert.ok(!(p.sideways && p.z < SAFE), 'sideways move under safe height'));
+    const i6 = lines.findIndex((l) => /^M6/.test(l));
+    if (i6 >= 0) { assert.match(lines[i6 + 1], /G21 G90/); assert.match(lines[i6 + 2], /^G53 G0 Z/); }
+    simulate(g).forEach((p) => assert.ok(!(p.sideways && p.z < TRAVEL - 1e-6), 'sideways move under the travel height'));
   }
 });
 
@@ -719,6 +732,11 @@ test('an outline whose pocket comes apart: each piece cleared on its own, betwee
   assert.ok(shapeLoops(dumbbell, -20).length === 2, 'splits in two');
   const { gcode } = boxProgram(plan, FEEDS);
   const pts = simulate(gcode);
+  // Sideways moves between cuts stay over where the bit cuts (clear of
+  // clamps outside it).
+  const box = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  for (const p of pts) if (p.g !== 0 && p.z < SAFE) ['x', 'y'].forEach((k, i) => { box[i][0] = Math.min(box[i][0], p[k]); box[i][1] = Math.max(box[i][1], p[k]); });
+  for (const p of pts) if (p.sideways && p.z < SAFE) ['x', 'y'].forEach((k, i) => assert.ok(p[k] >= box[i][0] - 1e-6 && p[k] <= box[i][1] + 1e-6, 'a move between cuts outside the cut area: ' + JSON.stringify(p)));
   for (const p of pts) {
     assert.ok(!(p.rapid && p.z < -1e-6), 'a rapid below the stock top');
     const half = plan.halves.reduce((m, n) => Math.hypot(p.x - m.at.x, p.y - m.at.y) <= Math.hypot(p.x - n.at.x, p.y - n.at.y) ? m : n);
@@ -755,7 +773,7 @@ test('ovals and hearts: their ends and notch fit, big offsets, tiny pieces, Test
   for (const stepoverPct of [40, 60]) {
     const input = { shape: 'heart', length: 150, width: 150, cornerRadius: 8 };
     const { plan, pts, gcode } = check(input, { stepoverPct });
-    if (stepoverPct === 40) assert.ok((gcode.match(/^G53 G0 Z/gm) || []).length < 40, 'too many lifts');
+    if (stepoverPct === 40) assert.ok((gcode.match(/^G0 Z5\.000/gm) || []).length < 40, 'too many lifts');
     const rb = plan.o.bit / 2, S = plan.shape;
     for (const half of plan.halves) {
       const floor = half.height - (half.name === 'lid' ? plan.o.top : plan.o.floor);

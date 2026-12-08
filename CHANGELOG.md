@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fewer trips to the top:** between cuts the bit now moves 5 mm over the stock instead of going up to ncSender's Safe Z (in machine coordinates, often near the top of Z) each time. Safe Z is still used to start, around each tool change and at the end. On the Pi's setup that's about 80 mm less up and 80 mm less down per move between cuts.
 - **Libraries:** ncsender-unit-input 0.1.9 and the ncsender-feeds library (0.2.0) for the starting feeds, instead of a copy of QuickCut's. The - / + buttons are named after their fields' labels for screen readers, a touch scroll that starts on one no longer steps the value, and **-** on an empty field that fills itself in (Height, Lid Height, Lid Board and the others that show a value in gray) leaves it empty instead of writing 0. Starting feeds change only for bits of 1.5 mm and under: a 1/32" or 1 mm bit in hardwood or aluminum turns faster with a lighter feed so its chip stays the material's (aluminum, 1 mm single-flute: 24000 RPM, 108 mm/min, was 18000 and 150).
 
 ## 0.7.0: Ring slots and stud holes
