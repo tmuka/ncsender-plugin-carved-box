@@ -4241,8 +4241,10 @@ if (typeof module !== 'undefined' && module.exports) {
  * top of the stock. The box's bit: insides first (pockets: a ramp down
  * along a small loop in the middle, then loops out; the shoulder round a
  * lip: a ramp along its first loop, then loops out), each half's step
- * floors skimmed and a finishing lap round each wall after its roughing,
- * then the outlines, with tabs. Then the magnet bit (when
+ * floors skimmed and a finishing lap round each wall after its roughing;
+ * with a lap, the roughing stops the Finish Allowance over the floor, the
+ * lap a hair over it, then the floor is cut out to the wall in one light
+ * pass; then the outlines, with tabs. Then the magnet bit (when
  * the holes have their own), the floor corners' bit and the edge bit,
  * each after a tool change. Roughing goes CCW (G3); the
  * finishing laps go the way the plan says (climb or conventional).
@@ -4265,6 +4267,8 @@ function boxProgram(plan, f, only) {
   var o = plan.o, rb = o.bit / 2, HIGH = 1e6;
   // TRAVEL: mm over the stock's top for moves between cuts.
   var TRAVEL = 5;
+  // HAIR: mm a finishing lap stops over a floor cut after it.
+  var HAIR = 0.1;
   var safe = typeof f.safeZ === 'number' && isFinite(f.safeZ) ? 'G53 G0 Z' + (+f.safeZ).toFixed(3) : 'G53 G0 Z0';
   var step = Math.max(0.05, Math.min(o.bit * (f.stepoverPct || 40) / 100, o.bit * 0.9));
   var doc = Math.max(0.05, f.doc);
@@ -4381,21 +4385,30 @@ function boxProgram(plan, f, only) {
   // the middle (a circle, or a slot's center line out and back) out to the
   // bit a radius inside the wall.
   function pocket(cx, cy, cut) {
-    var S = cut.shape || HS, rough = roughOf(cut);
+    var S = cut.shape || HS, rough = roughOf(cut), fin = cut.finish > 0 && rough !== cut;
     if (S.kind === 'outline') pocketOutline(cx, cy, rough, S);
     else pocketRough(cx, cy, rough, S);
-    // A step's floor: from over the pocket inside it out to the wall's lap.
-    if (rough !== cut) {
-      var hi = cut.t - (cut.finish || 0) - rb, lo = Math.min(hi, cut.floorFrom + rb);
-      afterwards('floors', cut.what + ': its floor skimmed', function() { cutLoops(cx, cy, loopsBetween(S, lo, hi), rough.z0 - rough.depth, cut.floor, 1); });
-    }
-    if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.t - rb, -cut.finish, cut, o.finishDir !== 'climb'); });
+    // The floor: after the wall's lap (which stops a hair over it), out to
+    // the finished wall, so the whole floor is cut at the same light load
+    // and nothing is left standing along the wall's foot. A step's: from
+    // over the pocket inside it; else the whole floor, from the middle.
+    var zf = rough.z0 - rough.depth, leave = cut.depth - rough.depth, hi = cut.t - (fin ? 0 : cut.finish || 0) - rb;
+    var floor = rough === cut ? null : cut.floorFrom !== undefined
+      ? function() { cutLoops(cx, cy, loopsBetween(S, Math.min(hi, cut.floorFrom + rb), hi), zf, leave, 1); }
+      : function() { var c2 = Object.assign({}, cut, { z0: zf, depth: leave, finish: 0 }); if (S.kind === 'outline') pocketOutline(cx, cy, c2, S); else pocketRough(cx, cy, c2, S); };
+    if (floor && !fin) afterwards('floors', cut.what + ': its floor skimmed', floor);
+    if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.t - rb, -cut.finish, short(cut, fin), o.finishDir !== 'climb'); });
+    if (floor && fin) afterwards('laps', cut.what + ': its floor, out to the wall', floor);
   }
-  // A step (cut.floor): roughed that much short of its floor, skimmed
-  // after; else the cut as it is.
+  // A lap a floor pass follows stops HAIR over the floor: the floor pass
+  // takes off the rest, so the two never meet in a ridge.
+  function short(cut, fin) { return fin ? Object.assign({}, cut, { depth: cut.depth - Math.min(HAIR, (cut.depth - roughOf(cut).depth) / 2) }) : cut; }
+  // A step (cut.floor), or a pocket with a finishing lap (its Finish
+  // Allowance on the floor too): roughed that much short of its floor,
+  // the rest cut after; else the cut as it is.
   function roughOf(cut) {
-    var step = cut.op === 'ring' || cut.floorFrom !== undefined;
-    return step && cut.floor > 0 && cut.depth > cut.floor + 1e-9 ? Object.assign({}, cut, { depth: cut.depth - cut.floor }) : cut;
+    var step = cut.op === 'ring' || cut.floorFrom !== undefined, leave = cut.floor > 0 ? cut.floor : cut.op === 'pocket' && cut.finish > 0 ? cut.finish : 0;
+    return (step || cut.finish > 0) && leave > 0 && cut.depth > leave + 1e-9 ? Object.assign({}, cut, { depth: cut.depth - leave }) : cut;
   }
   // The finishing (floors, then laps) of each half after all its
   // roughing, so nothing roughed later tears up a finished edge; now when
@@ -4490,9 +4503,16 @@ function boxProgram(plan, f, only) {
     var loops = loopsBetween(S, a0, Math.max(a0, b0)), rough = roughOf(cut);
     var pitch = Math.max(0.2, loopLength(loops[0]) * 0.05);
     cutLoops(cx, cy, loops, cut.z0, rough.depth, pitch);
-    if (rough !== cut) afterwards('floors', cut.what + ': its floor skimmed', function() { cutLoops(cx, cy, loops, cut.z0 - rough.depth, cut.floor, pitch); });
-    if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.tIn + rb, cut.finish, cut, o.finishDir === 'climb'); });
-    if (cut.finishOut) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.tOut - rb, -cut.finishOut, cut, o.finishDir !== 'climb'); });
+    // With a lap: its floor after the laps, out to the finished walls (as a pocket's).
+    var fin = rough !== cut && (cut.finish > 0 || cut.finishOut > 0);
+    var floor = rough === cut ? null : function() {
+      var a = fin && cut.finish ? cut.tIn + rb : a0, b = fin && cut.finishOut ? cut.tOut - rb : b0;
+      cutLoops(cx, cy, fin ? loopsBetween(S, a, Math.max(a, b)) : loops, cut.z0 - rough.depth, cut.depth - rough.depth, pitch);
+    };
+    if (floor && !fin) afterwards('floors', cut.what + ': its floor skimmed', floor);
+    if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.tIn + rb, cut.finish, short(cut, fin), o.finishDir === 'climb'); });
+    if (cut.finishOut) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.tOut - rb, -cut.finishOut, short(cut, fin), o.finishDir !== 'climb'); });
+    if (floor && fin) afterwards('laps', cut.what + ': its floor, out to the walls', floor);
   }
   // The finishing pass: the wall left `away` (into the air) by the
   // roughing cut down to it, one lap a level of up to 3 Depths of Cut,

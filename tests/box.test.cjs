@@ -178,6 +178,26 @@ test('rectangles: long either way, square, a slot-like inside, rounded right out
   check({ shape: 'rect', length: 120, width: 80, cornerRadius: 10, bit: 6.35, wall: 9, lipWidth: 3, gap: 20, tabs: null });
 });
 
+test('with a Finish Allowance: the floor roughed short, the lap a hair over it, then the floor out to the wall', () => {
+  const plan = boxPlan({ finish: 0.3, lipOn: 'lid' });
+  assert.deepEqual(plan.problems, []);
+  const { gcode } = boxProgram(plan, FEEDS);
+  const rb = plan.o.bit / 2, base = plan.halves.find((h) => h.name === 'base'), inside = base.cuts.find((c) => c.what === 'inside');
+  const floorZ = inside.z0 - inside.depth;
+  // Each section's points, by its comment.
+  const part = (name) => simulate(gcode.slice(gcode.indexOf('(Base: ' + name + ')'), gcode.indexOf('\n(', gcode.indexOf('(Base: ' + name + ')') + 1))).filter((p) => !p.rapid);
+  const low = (pts) => Math.min(...pts.map((p) => p.z));
+  assert.ok(Math.abs(low(part('inside')) - (floorZ + 0.3)) < 1e-3, 'roughing stops the allowance short');
+  assert.ok(Math.abs(low(part('inside: finishing lap')) - (floorZ + 0.1)) < 1e-3, 'the lap stops a hair over the floor');
+  const fl = part('inside: its floor, out to the wall');
+  assert.ok(Math.abs(low(fl) - floorZ) < 1e-3, 'the floor pass at the floor');
+  // It reaches the finished wall: the bit's center a radius inside it.
+  const S = base.shape || base.plan.shape, far = Math.max(...fl.filter((p) => Math.abs(p.z - floorZ) < 1e-6).map((p) => shapeDistance(S, 0, p.x - base.at.x, p.y - base.at.y)));
+  assert.ok(Math.abs(far - (inside.t - rb)) < 0.05, 'out to the wall: ' + far + ' vs ' + (inside.t - rb));
+  // Order: the lap, then the floor.
+  assert.ok(gcode.indexOf('(Base: inside: finishing lap)') < gcode.indexOf('(Base: inside: its floor, out to the wall)'));
+});
+
 test('every floor is cleared all over, at any stepover', () => {
   for (const [input, stepoverPct] of [[{}, 40], [{ shape: 'rect', length: 110, width: 70, cornerRadius: 8 }, 40], [{ shape: 'rect', length: 60, width: 60, cornerRadius: 30 }, 40],
     [{}, 75], [{}, 90], [{ shape: 'rect', length: 60, width: 60, cornerRadius: 10 }, 90], [{ diameter: 50 }, 60]]) {
@@ -578,8 +598,10 @@ test('the finishing pass: roughing leaves the allowance, a lap cleans each wall,
       for (const [t, here, finishG, inward] of walls) {
         // Between the allowance and the wall: only the finishing laps (and their lead-ins).
         const between = near.filter((p) => here(p) && (inward ? at(p, t) > -fin + eps && at(p, t) < eps : at(p, t) < fin - eps && at(p, t) > -eps));
-        // Roughing (G3) only outside the allowance; with a G3 finish, only on the wall itself.
-        assert.ok(between.every((p) => p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps), h.name + ' roughed into the allowance at ' + t.toFixed(2) + ': ' + JSON.stringify(between.find((p) => p.g !== finishG && p.g !== 1)));
+        // Roughing (G3) only outside the allowance; with a G3 finish, only on the wall itself;
+        // but the floor pass after the lap, at the floor (within the allowance over it), out to the wall.
+        const floor = Math.min(...between.map((p) => p.z)), rough = (p) => !(p.g === 0 && !p.rapid) && !(p.g === finishG || p.g === 1 || Math.abs(at(p, t)) < eps) && p.z > floor + fin + eps;
+        assert.ok(!between.some(rough), h.name + ' roughed into the allowance at ' + t.toFixed(2) + ': ' + JSON.stringify(between.find(rough)));
         assert.ok(between.some((p) => p.g === finishG && Math.abs(at(p, t)) < eps), h.name + ' wall at ' + t.toFixed(2) + ' not finished (G' + finishG + ')');
       }
     }
@@ -1010,7 +1032,7 @@ test('the finishing pass reaches every wall: round, rectangle, polygon, oval and
   }
 });
 
-test('finishing: the step floors roughed short, skimmed after all the roughing, then the walls\' laps', () => {
+test('finishing: the step floors roughed short, then after all the roughing the walls\' laps, each followed by its floor out to the wall', () => {
   for (const sh of [{ shape: 'circle', diameter: 80 }, { shape: 'heart', length: 127, width: 120, cornerRadius: 12.7 }]) {
     const i = Object.assign({ stock: 25, bit: 3.175, finish: 0.3 }, sh), a = autoSizes(i, 'hardwood', false);
     delete a.problems;
@@ -1019,10 +1041,11 @@ test('finishing: the step floors roughed short, skimmed after all the roughing, 
     for (const h of plan.halves) {
       const H = h.label.charAt(0).toUpperCase() + h.label.slice(1), withLip = (plan.o.lipOn === h.name);
       const step = withLip ? 'shoulder round the lip' : 'opening widened for the lip';
-      const rough = at(new RegExp('^\\(' + H + ': ' + step + '\\)')), skim = at(new RegExp('^\\(' + H + ': ' + step + ': its floor skimmed'));
+      const rough = at(new RegExp('^\\(' + H + ': ' + step + '\\)')), skim = at(new RegExp('^\\(' + H + ': ' + step + ': its floor, out to the wall'));
       const lastRough = Math.max(...h.cuts.map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + '\\)'))));
-      const laps = h.cuts.filter((c) => c.finish).map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + ': finishing lap')));
-      assert.ok(rough >= 0 && skim > lastRough && laps.every((l) => l > skim), H + ' ' + JSON.stringify([rough, lastRough, skim, laps]));
+      const laps = h.cuts.filter((c) => c.finish || c.finishOut).map((c) => at(new RegExp('^\\(' + H + ': ' + c.what + ': finishing lap')));
+      const ownLap = at(new RegExp('^\\(' + H + ': ' + step + ': finishing lap'));
+      assert.ok(rough >= 0 && laps.every((l) => l > lastRough) && ownLap > lastRough && skim > ownLap, H + ' ' + JSON.stringify([rough, lastRough, ownLap, skim, laps]));
       // The step's roughing stops the allowance over its floor; the skim reaches it.
       const floorZ = -plan.faces[h.name] - (withLip ? plan.lipUp : plan.rabbetDepth);
       const deepest = (from, to) => Math.min(...simulate(lines.slice(from, to).join('\n').replace(/^/, 'G0 Z5\n')).map((p) => p.z));
