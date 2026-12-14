@@ -16,7 +16,7 @@ Lid styles: **Carved**, **Solid**, or **Drop-In**, a flat panel flush in a rabbe
 3. In **Tool & Feeds**, pick the bit from the Tool Library and the **Material**; the feeds fill in.
 4. Turn on **Auto Sizes**: the wall, lip, clearance, tabs and the rest fill in to fit each other.
 5. Cut a **Test Fit** in scrap of the same board and try the lid on (below).
-6. Press **Generate**. In ncSender, zero X and Y where **Layout** puts the origin and Z on the top of the stock, hold the board down outside the cuts, and run it.
+6. Press **Generate**. In ncSender, zero X and Y where **Layout** puts the origin and Z on the top of the stock, hold the board down outside the cuts, and run it. With **Save to File Manager** on (beside Generate), each program is also saved in File Manager › Carved Box, a name already there getting " (2)", " (3)" and so on.
 7. Cut the tabs and sand them flush. The lid goes on turned over: its top is the board's underside.
 
 **Help** (top right of the dialog) walks through these, how the lid fits, and Test Fit, with pictures drawn from your settings.
