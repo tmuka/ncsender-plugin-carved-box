@@ -126,6 +126,7 @@
   .cb-big-hint { text-align: center; font-size: 0.78rem; color: var(--color-text-secondary); margin-top: 4px; }
   .cb-footer { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-top: 1px solid var(--color-border); }
   .cb-note { flex: 1; font-size: 0.85rem; color: var(--color-text-secondary); }
+  .cb-save-files { display: flex; align-items: center; gap: 10px; flex: none; font-size: 0.85rem; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; white-space: nowrap; }
   .cb-note.cb-bad, .cb-hint.cb-bad { color: #e57373; }
   .cb-note.cb-warn { color: #e0a84a; }
   .cb-btn { height: 40px; padding: 0 22px !important; margin: 0 !important; border-radius: var(--radius-small) !important; border: none !important; background: var(--color-accent) !important; color: #fff !important; font: inherit !important; font-weight: 600 !important; cursor: pointer; }
@@ -631,7 +632,7 @@
         <li>In <b>Tool &amp; Feeds</b>, pick the bit from the Tool Library and the <b>Material</b>. The feeds fill in for them.</li>
         <li>Turn on <b>Auto Sizes</b>: the wall, lip, clearance, tabs and the rest fill in (in color) to fit each other. Type in one to set it yourself.</li>
         <li>Cut a <b>Test Fit</b> in scrap of the same board, and try the lid on (below).</li>
-        <li>Press <b>Generate</b>, then in ncSender zero X and Y where <b>Layout</b> puts the origin (the stock's front-left corner, or the middle of the pair), and Z on the top of the stock.</li>
+        <li>Press <b>Generate</b>, then in ncSender zero X and Y where <b>Layout</b> puts the origin (the stock's front-left corner, or the middle of the pair), and Z on the top of the stock. With <b>Save to File Manager</b> on, beside Generate, each program is also saved in File Manager › Carved Box (a name already there gets “ (2)”, “ (3)”...).</li>
         <li>Hold the board down outside the cuts (the <b>Edge Margin</b> keeps the bit away from the edges) and run it. Every move sideways is up at ncSender's Safe Z, over your clamps.</li>
         <li>Afterwards, cut the tabs and sand them flush. The lid goes on turned over: its top is the board's underside.</li>
       </ol>
@@ -790,6 +791,7 @@
 
   <div class="cb-footer">
     <p class="cb-note" id="cb-note"></p>
+    <label class="cb-save-files" title="Also save each generated program to File Manager › Carved Box"><span>Save to File Manager</span><span class="cb-switch"><input type="checkbox" id="cb-save-files"><span></span></span></label>
     <button type="button" class="cb-btn cb-btn-quiet" id="cb-close">Close</button>
     <button type="button" class="cb-btn cb-btn-quiet" id="cb-testfit" title="A small box with the same wall, lip and Clearance, only as deep inside as the lip needs: cut it in scrap first and try the lid on. Help says more.">Test Fit</button>
     <button type="button" class="cb-btn" id="cb-generate">Generate</button>
@@ -6383,7 +6385,44 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function persist() {
     if (!lastPlan) return;
-    fetch(BASE_URL + '/api/plugins/' + PLUGIN + '/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: settingsNow(), saved: state.saved }) }).catch(function () {});
+    fetch(BASE_URL + '/api/plugins/' + PLUGIN + '/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: settingsNow(), saved: state.saved, saveFiles: $('cb-save-files').checked }) }).catch(function () {});
+  }
+  // Save to File Manager (as QuickCut's): into File Manager \u203a Carved Box
+  // under the generated name; a name already there gets " (2)", " (3)"...
+  // rather than overwriting a program saved earlier. One listing finds the
+  // first free name, then it's probed once (a 404 is quick) so a listing
+  // that reads differently can never cause an overwrite. The server makes
+  // the folder on the first save.
+  var SAVE_DIR = 'Carved Box/';
+  function savePathFor(filename, n) {
+    var dot = filename.lastIndexOf('.'), stem = dot > 0 ? filename.slice(0, dot) : filename, ext = dot > 0 ? filename.slice(dot) : '';
+    return SAVE_DIR + (n < 2 ? filename : stem + ' (' + n + ')' + ext);
+  }
+  async function freeSavePath(filename) {
+    var taken = {};
+    try {
+      var res = await fetch(BASE_URL + '/api/gcode-files'), list = res.ok ? await res.json() : null;
+      (function walk(entries) {
+        (entries || []).forEach(function (e) {
+          var p = e && (e.path != null ? e.path : e.Path);
+          if (typeof p === 'string') taken[p.replace(/\\/g, '/').replace(/^\//, '')] = true;
+          walk(e && (e.children || e.Children));
+        });
+      })(list && (list.tree || list.Tree));
+    } catch (e) { /* probe from the first name instead */ }
+    var n = 1;
+    while (taken[savePathFor(filename, n)] && n < 999) n = n < 2 ? 2 : n + 1;
+    for (;;) {
+      var path = savePathFor(filename, n), probe = await fetch(BASE_URL + '/api/gcode-files/file?path=' + encodeURIComponent(path));
+      if (probe.status === 404) return path;
+      if (!probe.ok) throw new Error('could not check for an existing file (' + probe.status + ')');
+      if (n > 999) throw new Error('too many saved copies of ' + filename);
+      n = n < 2 ? 2 : n + 1;
+    }
+  }
+  async function saveProgram(gcode, path) {
+    var r = await fetch(BASE_URL + '/api/gcode-files/file/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path, content: gcode }) });
+    if (!r.ok) throw new Error('ncSender answered ' + r.status);
   }
   // The box, or (test) a small one with the same fit to try it first.
   // kind: 'box'; 'test', a small box with the same fit to try it first;
@@ -6405,10 +6444,20 @@ if (typeof module !== 'undefined' && module.exports) {
     var name = 'CarvedBox-' + (test ? 'TestFit-' : edges ? 'Edges-' : corners ? 'Corners-' : '') + (test ? '' : v.shape === 'rect' ? round(v.length / K(), 2) + 'x' + round(v.width / K(), 2) + '-' : v.shape === 'poly' ? v.sides + 'gon' + round(v.flats / K(), 2) + '-' : v.shape === 'oval' ? 'Oval' + round(v.length / K(), 2) + 'x' + round(v.width / K(), 2) + '-' : v.shape === 'heart' ? 'Heart' + round(v.length / K(), 2) + 'x' + round(v.width / K(), 2) + '-' : v.shape === 'custom' ? (v.outline ? v.outline.name.replace(/\.(svg|dxf)$/i, '').replace(/[^\w-]+/g, '').slice(0, 24) || 'Drawing' : 'Drawing') + round(v.length / K(), 2) + 'x' + round(v.width / K(), 2) + '-' : 'D' + round(v.diameter / K(), 2) + '-') + (test ? '' : lastPlan.plan.set ? 'Set' + lastPlan.plan.set.length + '-' : lastPlan.plan.boxOf ? 'Box' + lastPlan.plan.boxOf.k + 'of' + lastPlan.plan.boxOf.of + '-' : v.cut === 'top' ? 'Tray-' : v.cut !== 'both' ? cap(v.cut) + '-' : '')
       + 'T' + round(plan.stock.thick / K(), 2) + '-' + unit() + '.nc';
     btn.disabled = true; btn.textContent = 'Generating\u2026';
+    // Save to File Manager: the free name is looked up while the program
+    // loads (it only reads); the save is done before the dialog closes.
+    var saving = $('cb-save-files').checked, pathLookup = saving ? freeSavePath(name).catch(function (err) { return err; }) : null;
     try {
       var r = await fetch(BASE_URL + '/api/gcode-files/load-temp', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ filename: name, content: res.gcode }) });
       if (!r.ok) throw new Error('ncSender answered ' + r.status);
+      if (saving) {
+        try {
+          var path = await pathLookup;
+          if (path instanceof Error) throw path;
+          await saveProgram(res.gcode, path);
+        } catch (err) { alert('Carved Box: the program was loaded, but saving it to File Manager failed: ' + err.message); }
+      }
       persist();
       setTimeout(function () { window.postMessage({ type: 'close-plugin-dialog' }, '*'); }, 100);
     } catch (err) {
@@ -6876,6 +6925,9 @@ if (typeof module !== 'undefined' && module.exports) {
       if (tn) tn.nodeValue += add; else lab.textContent += add;
     });
     state.saved = (initialConfig && Array.isArray(initialConfig.saved) ? initialConfig.saved : []).filter(function (p) { return p && p.name && p.v; });
+    // Save to File Manager: off until turned on, then as it was left.
+    $('cb-save-files').checked = !!(initialConfig && initialConfig.saveFiles);
+    $('cb-save-files').addEventListener('change', persist);
     restore();
     wire();
     renderStart('');

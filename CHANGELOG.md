@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Save to File Manager:** a switch beside Generate (as QuickCut's) also saves each program you generate, the box, Test Fit, Edges Only or Corners Only, in ncSender's File Manager › Carved Box, under its generated name; a name already there gets " (2)", " (3)" and so on, so nothing saved earlier is overwritten. Off until you turn it on; it stays as you left it.
+
 ## 0.8.0: Smooth floors, quicker moves
 
 - **No ridge round the floor:** with a Finish Allowance, the roughing now stops that much over each pocket's floor (and a lip's shoulder), the finishing lap 0.1 mm over it, and then one light pass cuts the whole floor out to the wall. The floor is cut at the same light load everywhere, so an upcut bit pulled down in the heavy roughing no longer leaves a ridge along the wall's foot. A little longer to cut.
