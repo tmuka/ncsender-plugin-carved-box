@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0: Save to File Manager
 
 - **Save to File Manager:** a switch beside Generate (as QuickCut's) also saves each program you generate, the box, Test Fit, Edges Only or Corners Only, in ncSender's File Manager › Carved Box, under its generated name; a name already there gets " (2)", " (3)" and so on, so nothing saved earlier is overwritten. Off until you turn it on; it stays as you left it.
 
