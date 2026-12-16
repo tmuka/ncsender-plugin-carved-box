@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Roughing Bit:** with a tool changer, a bigger end mill or bowl bit from the Tool Library can clear the insides, the lip's opening and its shoulder first, leaving 0.3 mm (or the Finish Allowance) and the corners it can't reach. The program then changes to the box's bit, which cuts only round the walls, the floors, the laps, the lip and the outline. A 250 x 180 mm box 32 mm deep with a 1/8" box bit went from about 24 hours to about 6 with a 1/2" roughing bit. Its depth a pass stays within its flute length (6.35 mm when the Tool Library doesn't give one); a bowl bit's stepover is kept to what leaves the floor level for the box's bit.
+
 ## 0.9.0: Save to File Manager
 
 - **Save to File Manager:** a switch beside Generate (as QuickCut's) also saves each program you generate, the box, Test Fit, Edges Only or Corners Only, in ncSender's File Manager › Carved Box, under its generated name; a name already there gets " (2)", " (3)" and so on, so nothing saved earlier is overwritten. Off until you turn it on; it stays as you left it.
