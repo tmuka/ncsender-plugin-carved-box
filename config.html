@@ -436,6 +436,13 @@
     </div>
     <div class="cb-cards" id="cb-more">
     <div class="cb-card">
+      <h3><span class="cb-grow">Roughing Bit</span><label class="cb-switch"><input type="checkbox" id="cb-rough-on" aria-label="Roughing bit"><span></span></label></h3>
+      <div class="cb-row cb-row-2" id="cb-rtool-field">
+        <div class="cb-field"><label for="cb-rtool">Roughing Bit</label><select class="cb-select" id="cb-rtool" title="A bigger end mill or bowl bit from ncSender's Tool Library: the program starts with it, then changes to the box's bit."><option value="">Pick a bigger bit</option></select></div>
+      </div>
+      <p class="cb-hint" id="cb-rough-note"></p>
+    </div>
+    <div class="cb-card">
       <h3><span class="cb-grow">Holding Tabs</span><label class="cb-switch"><input type="checkbox" id="cb-tabs-on" aria-label="Holding tabs"><span></span></label></h3>
       <div class="cb-row" id="cb-tab-fields">
         <div class="cb-field"><label for="cb-tab-n">Tabs per Half</label><input class="cb-input" id="cb-tab-n" title="Tabs on each half's outline."></div>
@@ -768,6 +775,7 @@
     <div class="cb-card">
       <h3>Other bits: floor corners and edges</h3>
       <p><b>Magnets:</b> with a tool changer set up in ncSender, pick a smaller <b>Magnet Bit</b> (an end mill, not a drill) from the Tool Library: the program changes to it for the holes after the outlines, with starting feeds for its size in your material. A 1/4" box bit can't cut 5 mm holes, a 1/8" one can.</p>
+      <p><b>Roughing Bit</b> (with a tool changer): a bigger end mill or bowl bit, first, clears the insides, the lip's opening and the shoulder round it, leaving 0.3 mm (or the Finish Allowance) on the walls and floors and whatever it can't reach in the corners. Then the program changes to the box's bit, which cuts only round the walls, the floors and the rest. Much quicker for a big box, or a drawing whose tight corners need a small box bit. The box's bit must be picked from the Tool Library too.</p>
       <p><b>Floor Corners</b> rounds where each pocket's floor meets its wall, with a ball or bowl bit. <b>Edges</b> chamfers or rounds the edges with a V-bit or roundover bit: the <b>Lead-In</b> on the lip's outer edge and the opening's edge helps the lid find its way on. With a V-bit, <b>Sloped Lip</b> slopes the lip instead (see How the lid fits): all of it, or only its top as far as the <b>Slope Height</b>. Both are cut after the outlines, while the tabs still hold the halves.</p>
       <ul>
         <li>With a tool changer set up in ncSender (a manual one too) and the bits picked from the Tool Library, Generate makes one program that changes bits (M6).</li>
@@ -4387,11 +4395,13 @@ function boxProgram(plan, f, only) {
   // the middle (a circle, or a slot's center line out and back) out to the
   // bit a radius inside the wall.
   function pocket(cx, cy, cut) {
+    // Roughed by the roughing bit: this bit cuts only round the walls
+    // (cut.band), down to the floor it left, then the floor all over.
+    var ri = rest.cuts.indexOf(cut), done = ri >= 0 ? rest.info[ri] : null;
     // A pocket inside one roughed short, from that one's floor down: it
     // starts on the wood left there, not under it.
-    var under = later && later.short.filter(function(f) { return Math.abs(f.z - cut.z0) < 1e-6 && shapeDistance(f.S, f.t, cx - f.cx, cy - f.cy) < 0; })[0];
-    if (under) cut = Object.assign({}, cut, { z0: cut.z0 + under.leave, depth: cut.depth + under.leave });
-    var S = cut.shape || HS, rough = roughOf(cut), fin = cut.finish > 0 && rough !== cut;
+    cut = onFloor(later && later.short, cut, cx, cy).cut;
+    var S = cut.shape || HS, rough = done ? Object.assign({}, cut, { depth: cut.depth - done.leave, band: bandFor(done, cut) }) : roughOf(cut), fin = cut.finish > 0 && rough !== cut;
     if (S.kind === 'outline') pocketOutline(cx, cy, rough, S);
     else pocketRough(cx, cy, rough, S);
     if (later && rough !== cut) later.short.push({ z: cut.z0 - cut.depth, leave: cut.depth - rough.depth, S: S, t: cut.t, cx: cx, cy: cy });
@@ -4401,8 +4411,11 @@ function boxProgram(plan, f, only) {
     // over the pocket inside it; else the whole floor, from the middle.
     var zf = rough.z0 - rough.depth, leave = cut.depth - rough.depth, hi = cut.t - (fin ? 0 : cut.finish || 0) - rb;
     var floor = rough === cut ? null : cut.floorFrom !== undefined
-      ? function() { cutLoops(cx, cy, loopsBetween(S, Math.min(hi, cut.floorFrom + rb), hi), zf, leave, 1); }
-      : function() { var c2 = Object.assign({}, cut, { z0: zf, depth: leave, finish: 0 }); if (S.kind === 'outline') pocketOutline(cx, cy, c2, S); else pocketRough(cx, cy, c2, S); };
+      // (After a roughing bit, from a bit radius in past the step's edge: the
+      // pocket inside it was started on the roughed floor, so its corner
+      // there, which this bit can't reach from inside, is cut from over it.)
+      ? function() { cutLoops(cx, cy, loopsBetween(S, Math.min(hi, cut.floorFrom + (done ? -rb : rb)), hi), zf, leave, 1); }
+      : function() { var c2 = Object.assign({}, cut, { z0: zf, depth: leave, finish: 0, band: null }); if (S.kind === 'outline') pocketOutline(cx, cy, c2, S); else pocketRough(cx, cy, c2, S); };
     if (floor && !fin) afterwards('floors', cut.what + ': its floor skimmed', floor);
     if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.t - rb, -cut.finish, short(cut, fin), o.finishDir !== 'climb'); });
     if (floor && fin) afterwards('laps', cut.what + ': its floor, out to the wall', floor);
@@ -4421,17 +4434,116 @@ function boxProgram(plan, f, only) {
   // roughing, so nothing roughed later tears up a finished edge; now when
   // not cutting a half.
   var later = null;
+
+  // The roughing bit (f.rough: { d, cornerR, toolNumber, feed, plunge, rpm,
+  // delay, doc, stepoverPct }): a bigger bit, first, clears every pocket it
+  // fits in that starts on the stock's top or on a pocket it roughed,
+  // leaving LEAVE (or the Finish Allowance) on the walls and floor and what
+  // it can't reach in the corners; the box's bit then cuts only round the
+  // walls, the floors, the laps, the rest. rest: the pockets it roughed,
+  // with what it left.
+  var LEAVE = 0.3, rest = { cuts: [], info: [] };
+  // A pocket that starts on the floor of one cut short before it (list:
+  // { z: that one's floor, leave, S, t, cx, cy }), anywhere from that floor
+  // up to what was left on it, and inside it: started on the wood left
+  // there instead (the cut moved up that much); else the cut as it is,
+  // and on: false.
+  function onFloor(list, cut, cx, cy) {
+    var q = (list || []).filter(function(e) { return cut.z0 > e.z - 1e-6 && cut.z0 < e.z + e.leave + 1e-6 && shapeDistance(e.S, e.t, cx - e.cx, cy - e.cy) < 0; })[0];
+    if (!q) return { cut: cut, on: false };
+    var up = q.z + q.leave - cut.z0;
+    return { cut: up > 1e-9 ? Object.assign({}, cut, { z0: cut.z0 + up, depth: cut.depth + up }) : cut, on: true };
+  }
+  // Only with a tool change both ways: without the box's bit's number the
+  // program couldn't change back, and the big bit would cut the rest.
+  var RO = f.rough && f.rough.d > o.bit + 1e-6 && f.rough.toolNumber > 0 && f.toolNumber > 0 && !only ? f.rough : null;
+  function roughAll() {
+    var keep = { rb: rb, step: step, doc: doc, f: f }, R = RO.d / 2, cr = Math.min(R, RO.cornerR > 0 ? RO.cornerR : 0);
+    rb = R; doc = Math.max(0.05, RO.doc);
+    step = Math.max(0.05, Math.min(RO.d * (RO.stepoverPct || 40) / 100, RO.d * 0.9));
+    // A bowl bit's corners leave ridges between its passes: no higher than
+    // half the floor's allowance (its flat, plus where the corners stay that low).
+    if (cr > 0) { var hh = LEAVE / 2; step = Math.min(step, Math.max(0.05, RO.d - 2 * cr + 2 * Math.sqrt(Math.max(0, cr * cr - (cr - hh) * (cr - hh))))); }
+    f = Object.assign({}, f, { feed: RO.feed, plunge: RO.plunge });
+    plan.halves.forEach(function(h) {
+      HS = h.shape || h.plan.shape;
+      var short = [];
+      h.cuts.forEach(function(cut) {
+        if ((cut.op !== 'pocket' && cut.op !== 'ring') || cut.last) return;
+        var cx = h.at.x + (cut.dx || 0), cy = h.at.y + (cut.dy || 0), S = cut.shape || HS;
+        if (cut.op === 'ring') return roughRing(h, cut, cx, cy, S);
+        var on = onFloor(short, cut, cx, cy), c = on.cut;
+        // Only on wood it can see: the stock's top, or a floor it roughed.
+        if (!on.on && Math.abs(cut.z0) > 1e-6) return;
+        var wall = Math.max(cut.finish || 0, LEAVE), leave = cut.floor > 0 ? Math.max(cut.floor, LEAVE) : Math.max(cut.finish || 0, LEAVE);
+        if (c.depth <= leave + doc * 0.5) return;
+        var outer = c.t - wall - rb;
+        if (S.kind === 'outline' ? !shapeLoops(S, outer).length : shapeDeepest(S) + outer < 0.05) return;
+        comment(cap(h.label) + ': ' + cut.what + ', roughed');
+        var rc = Object.assign({}, c, { finish: wall, depth: c.depth - leave, band: null });
+        if (S.kind === 'outline') pocketOutline(cx, cy, rc, S); else pocketRough(cx, cy, rc, S);
+        rest.cuts.push(cut); rest.info.push({ leave: leave, wall: wall, R: R, cr: cr, S: S });
+        short.push({ z: c.z0 - c.depth, leave: leave, S: S, t: c.t, cx: cx, cy: cy });
+      });
+    });
+    rb = keep.rb; step = keep.step; doc = keep.doc; f = keep.f;
+  }
+  // A ring (a lip's shoulder, a face), on the stock's top: between its
+  // walls less their allowances (the outer one's only with a lap: else
+  // it's waste the outline cuts through), its floor LEAVE short.
+  function roughRing(h, cut, cx, cy, S) {
+    if (Math.abs(cut.z0) > 1e-6) return;
+    var wall = Math.max(cut.finish || 0, LEAVE), wallOut = cut.finishOut > 0 ? Math.max(cut.finishOut, LEAVE) : 0;
+    var leave = Math.max(cut.floor || 0, cut.finish || 0, cut.finishOut || 0, LEAVE);
+    if (cut.depth <= leave + doc * 0.5) return;
+    var a = cut.tIn + wall + rb, b = cut.tOut - wallOut - rb;
+    if (b < a + 0.05) return;
+    var loops = loopsBetween(S, a, b);
+    if (!loops.length) return;
+    comment(cap(h.label) + ': ' + cut.what + ', roughed');
+    cutLoops(cx, cy, loops, cut.z0, cut.depth - leave, Math.max(0.2, loopLength(loops[0]) * 0.05));
+    rest.cuts.push(cut); rest.info.push({ leave: leave, wall: wall, wallOut: wallOut, R: rb, cr: Math.min(rb, RO.cornerR > 0 ? RO.cornerR : 0), S: S });
+  }
+  // How far in from its outermost loop the box's bit cuts round the walls
+  // of a pocket the roughing bit cleared: what that left beyond the Finish
+  // Allowance (its wall allowance; in the corners, what a bit of radius R
+  // can't reach; a bowl bit's corner radius at the wall's foot), less
+  // what this bit's own width covers.
+  function bandFor(d, cut) {
+    var S = d.S, fin = cut.finish || 0, corner;
+    if (S.kind === 'circle') corner = 0;
+    else if (S.kind === 'rect' || S.kind === 'poly') {
+      var c = Math.max(0, (S.cr || 0) + cut.t - d.wall), half = S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n;
+      corner = Math.max(0, d.R - c) * (1 - Math.sin(half));
+    } else corner = d.R;
+    return Math.max(0, d.wall - fin + Math.max(corner, d.cr) - 2 * rb) + 0.05;
+  }
+  // A ring's, at its wall t (inner: round an island, which a bit reaches
+  // all round unless it's a drawing's; outer: as a pocket's wall).
+  function ringBand(d, S, t, wall, fin, inner) {
+    var corner;
+    if (S.kind === 'outline') corner = d.R;
+    else if (inner || S.kind === 'circle') corner = 0;
+    else {
+      var c = Math.max(0, (S.cr || 0) + t - wall), half = S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n;
+      corner = Math.max(0, d.R - c) * (1 - Math.sin(half));
+    }
+    return Math.max(0, wall - fin + Math.max(corner, d.cr) - 2 * rb) + 0.05;
+  }
   function afterwards(kind, what, run) {
     if (later) later[kind].push({ what: what, run: run }); else run();
   }
+  // cut.band (after a roughing bit): only the loops that far in from the
+  // outermost, round the walls; the middle is cleared already.
   function pocketRough(cx, cy, cut, S) {
-    var outer = cut.t - (cut.finish || 0) - rb, D = shapeDeepest(S) + outer;
-    var n = Math.max(1, Math.ceil(D / step - 1e-9)), loops = [];
-    for (var k = n; k >= 0; k--) { var lp = shapeLoop(S, outer - D * k / n); if (lp) loops.push(lp); }
+    var outer = cut.t - (cut.finish || 0) - rb, D = shapeDeepest(S) + outer, banded = cut.band != null && cut.band < D;
+    if (banded) D = Math.max(0, cut.band);
+    var n = D > 1e-9 ? Math.max(1, Math.ceil(D / step - 1e-9)) : 0, loops = [];
+    for (var k = n; k >= 0; k--) { var lp = shapeLoop(S, outer - (n ? D * k / n : 0)); if (lp) loops.push(lp); }
     // Too small to go down along, or (a circle's, a square's) wider than
     // the bit leaves standing in the middle: a little circle there first.
     var pointMiddle = !shapeLoop(S, outer - D);
-    if (!loops.length || loopLength(loops[0]) < 4 * rb || (pointMiddle && D / n > 0.9 * rb)) loops.unshift(shapeLoop({ kind: 'circle', r: Math.max(0.05, Math.min(rb * 0.5, D)) }, 0));
+    if (!banded && (!loops.length || loopLength(loops[0]) < 4 * rb || (pointMiddle && D / n > 0.9 * rb))) loops.unshift(shapeLoop({ kind: 'circle', r: Math.max(0.05, Math.min(rb * 0.5, D)) }, 0));
     cutLoops(cx, cy, loops, cut.z0, cut.depth, Math.max(0.2, Math.min(doc, rb)));
   }
   // An outline's pocket (a heart's, an oval's): its rings a stepover
@@ -4443,8 +4555,9 @@ function boxProgram(plan, f, only) {
     var outer = cut.t - (cut.finish || 0) - rb, rings = [];
     // Islands shorter than the bit, deeper in: the ring round them is in
     // the bit's reach of all of it (a stepover under its radius).
-    var tiny = step <= 0.9 * rb ? o.bit : 0;
+    var tiny = step <= 0.9 * rb ? 2 * rb : 0;
     for (var e = outer, k = 0; k < 5000; k++, e -= step) {
+      if (cut.band != null && outer - e > cut.band + step - 1e-9) break;
       var ls = shapeLoops(S, e);
       if (k > 0) ls = ls.filter(function(lp) { return loopLength(lp) >= tiny; });
       if (!ls.length) break;
@@ -4507,9 +4620,19 @@ function boxProgram(plan, f, only) {
   // widened opening).
   function ring(cx, cy, cut) {
     var S = cut.shape || HS, a0 = cut.tIn + (cut.finish || 0) + rb, b0 = cut.tOut - (cut.finishOut || 0) - rb;
-    var loops = loopsBetween(S, a0, Math.max(a0, b0)), rough = roughOf(cut);
+    var ri = rest.cuts.indexOf(cut), done = ri >= 0 ? rest.info[ri] : null;
+    var loops = loopsBetween(S, a0, Math.max(a0, b0)), rough = done ? Object.assign({}, cut, { depth: cut.depth - done.leave }) : roughOf(cut);
     var pitch = Math.max(0.2, loopLength(loops[0]) * 0.05);
-    cutLoops(cx, cy, loops, cut.z0, rough.depth, pitch);
+    // Roughed by the roughing bit: only the loops round its two walls.
+    var cutThese = loops;
+    if (done) {
+      var bIn = ringBand(done, S, cut.tIn, done.wall, cut.finish || 0, true), bOut = ringBand(done, S, cut.tOut, done.wallOut, cut.finishOut || 0, false);
+      var n = Math.max(1, Math.ceil((b0 - a0) / step - 1e-9));
+      cutThese = [];
+      for (var k = 0; k <= n; k++) { var e = a0 + (b0 - a0) * k / n; if (e <= a0 + bIn + 1e-9 || e >= b0 - bOut - 1e-9) { var lp = shapeLoop(S, e); if (lp) cutThese.push(lp); } }
+      if (!cutThese.length) cutThese = loops;
+    }
+    cutLoops(cx, cy, cutThese, cut.z0, rough.depth, pitch);
     // With a lap: its floor after the laps, out to the finished walls (as a pocket's).
     var fin = rough !== cut && (cut.finish > 0 || cut.finishOut > 0);
     var floor = rough === cut ? null : function() {
@@ -4694,7 +4817,12 @@ function boxProgram(plan, f, only) {
   }
 
   if (!only) {
-    startBit(null, false);
+    if (RO) {
+      startBit({ f: RO, one: 'roughing' }, false);
+      roughAll();
+      if (!rest.cuts.length) comment('Roughing bit: no pocket it fits in');
+    }
+    startBit(null, !!RO);
     plan.halves.forEach(function(h) {
       HS = h.shape || h.plan.shape;
       later = { floors: [], laps: [], short: [] };
@@ -5066,7 +5194,7 @@ if (typeof module !== 'undefined' && module.exports) {
     v.botOn = $('cb-bot-on').checked;
     if (v.cut === 'bottom' && !v.botOn) v.cut = 'both';
     v.edgesOn = $('cb-edges-on').checked; v.edgeTool = $('cb-etool').value; v.slope = $('cb-slope').checked;
-    v.cornersOn = $('cb-corners-on').checked; v.cornerTool = $('cb-ctool').value; v.magTool = $('cb-mtool').value;
+    v.cornersOn = $('cb-corners-on').checked; v.cornerTool = $('cb-ctool').value; v.magTool = $('cb-mtool').value; v.roughOn = $('cb-rough-on').checked; v.roughTool = $('cb-rtool').value;
     v.jewelTool = $('cb-jtool').value;
     // The fills follow their compartments: a grid's kept by row and column
     // when Rows or Columns change; else (wedges, or another layout) all Open.
@@ -5184,10 +5312,24 @@ if (typeof module !== 'undefined' && module.exports) {
   function anyFill(v) { return !!(v.compOn && !v.nestOn && (v.compFills || []).some(function (k) { return k && k !== 'open'; })); }
   function jewelFeeds(v) { return magnetFeeds(Object.assign({}, v, { magTool: v.jewelTool })); }
   function jewelInBox(v) { return !!(anyFill(v) && state.changer && toolEntry(v.jewelTool)); }
+  // The roughing bit's: a bigger one, first, starting feeds for its size;
+  // only with the box's bit from the Tool Library too (to change back).
+  function roughWrong(v) {
+    var t = toolEntry(v.roughTool);
+    return !v.roughOn ? '' : !state.changer ? 'changer' : !t ? 'none' : t.vAngle != null || t.type === 'drill' ? 'kind' : !(t.mm > v.bit + 1e-6) ? 'small' : !toolEntry(v.tool) ? 'box' : '';
+  }
+  function roughInBox(v) { return !!v.roughOn && !roughWrong(v); }
+  // Its depth a pass: no deeper than its flutes (the Tool Library's flute
+  // length), or ROUGH_DOC when that isn't given (a surfacing bit's edge is short).
+  var ROUGH_DOC = 6.35;
+  function roughFeeds(v) {
+    var t = toolEntry(v.roughTool), mf = magnetFeeds(Object.assign({}, v, { magTool: v.roughTool }));
+    return Object.assign(mf, { d: t.mm, cornerR: t.type === 'ball' ? t.mm / 2 : t.cornerR || 0, doc: Math.min(mf.doc, t.fluteMm > 0 ? t.fluteMm : ROUGH_DOC), fluteKnown: t.fluteMm > 0 });
+  }
   function feedsOf(v) {
-    var t = toolEntry(v.tool), more = edgesInBox(v) || cornersInBox(v) || magnetsInBox(v) || jewelInBox(v);
+    var t = toolEntry(v.tool), more = edgesInBox(v) || cornersInBox(v) || magnetsInBox(v) || jewelInBox(v) || roughInBox(v);
     return { feed: v.feed, plunge: v.plunge, rpm: v.rpm, delay: v.delay, doc: v.doc, stepoverPct: v.stepoverPct, safeZ: state.safeZ,
-             toolNumber: (state.atc || more) && t ? t.n : 0, edges: edgesInBox(v) ? edgeFeeds(v) : null, corners: cornersInBox(v) ? cornerFeeds(v) : null, magnets: magnetsInBox(v) ? magnetFeeds(v) : null, detail: jewelInBox(v) ? jewelFeeds(v) : null };
+             toolNumber: (state.atc || more) && t ? t.n : 0, edges: edgesInBox(v) ? edgeFeeds(v) : null, corners: cornersInBox(v) ? cornerFeeds(v) : null, magnets: magnetsInBox(v) ? magnetFeeds(v) : null, detail: jewelInBox(v) ? jewelFeeds(v) : null, rough: roughInBox(v) ? roughFeeds(v) : null };
   }
 
   // ---------- Previews ----------
@@ -5580,7 +5722,7 @@ if (typeof module !== 'undefined' && module.exports) {
         .map(function (t) {
           return { n: state.toolById ? t.toolId : t.toolNumber, slot: state.toolById && t.toolNumber > 0 ? t.toolNumber : 0, mm: t.diameter, name: t.name || '',
                    notes: (t.metadata && t.metadata.notes) || '', flutes: (t.metadata && t.metadata.flutes) || 0, vAngle: vBitOf(t),
-                   type: t.type || '', cornerR: (t.dimensions && t.dimensions.corner_radius) || 0, tipD: (t.dimensions && t.dimensions.tip_diameter) || 0 };
+                   type: t.type || '', cornerR: (t.dimensions && t.dimensions.corner_radius) || 0, tipD: (t.dimensions && t.dimensions.tip_diameter) || 0, fluteMm: (t.dimensions && +t.dimensions.flute_length) || 0 };
         })
         .filter(function (t) { return t.n > 0; })
         // In the magazine first, by slot; the tool in the spindle first; then by number.
@@ -5588,7 +5730,7 @@ if (typeof module !== 'undefined' && module.exports) {
       var opts = state.tools.map(function (t) {
         return '<option value="' + t.n + '">T' + t.n + (t.name ? ' ' + t.name.replace(/</g, '&lt;') : '') + ' (' + fmt(t.mm) + ' ' + unit() + ')</option>';
       }).join('');
-      [['cb-tool', 'tool', 'Type a size'], ['cb-etool', 'edgeTool', 'Type its size'], ['cb-ctool', 'cornerTool', 'Type its size'], ['cb-mtool', 'magTool', 'The box\u2019s bit'], ['cb-jtool', 'jewelTool', 'The box\u2019s bit']].forEach(function (x) {
+      [['cb-tool', 'tool', 'Type a size'], ['cb-etool', 'edgeTool', 'Type its size'], ['cb-ctool', 'cornerTool', 'Type its size'], ['cb-mtool', 'magTool', 'The box\u2019s bit'], ['cb-jtool', 'jewelTool', 'The box\u2019s bit'], ['cb-rtool', 'roughTool', 'Pick a bigger bit']].forEach(function (x) {
         var sel = $(x[0]), keep = sel.value || state.v[x[1]] || '';
         sel.innerHTML = '<option value="">' + x[2] + '</option>' + opts;
         if (toolEntry(keep)) sel.value = String(keep);
@@ -5607,6 +5749,7 @@ if (typeof module !== 'undefined' && module.exports) {
     'cb-etool': { none: 'Type its size', prefer: function (t) { return t.vAngle != null || /round\s*-?over/i.test(t.name); } },
     'cb-mtool': { none: 'The box\u2019s bit', prefer: function (t) { return t.vAngle == null && t.type !== 'ball' && t.type !== 'drill' && t.mm < 4; } },
     'cb-jtool': { none: 'The box\u2019s bit', prefer: function (t) { return t.vAngle == null && t.type !== 'ball' && t.type !== 'drill' && t.mm < 4; } },
+    'cb-rtool': { none: 'Pick a bigger bit', prefer: function (t) { return t.vAngle == null && t.type !== 'ball' && t.type !== 'drill' && !/surfac|fly\s*cut/i.test(t.name) && t.mm > (collect().v.bit || 0) + 1e-6; } },
     'cb-ctool': { none: 'Type its size', prefer: function (t) { return t.type === 'ball' || t.cornerR > 0 || /\b(ball|bowl|bull|core\s*box|round\s*nose)/i.test(t.name); } }
   };
   var pop = { id: null, active: 0, items: [] };
@@ -5881,6 +6024,17 @@ if (typeof module !== 'undefined' && module.exports) {
       : 'No tool changer is set up in ncSender: cut the box, put the edge bit in, zero Z on the stock top (keep X Y), and run Edges Only.') +
         (plan.halves.some(function (h) { return h.plan.slope; }) ? ' The sloped lip needs the V-bit: the box\u2019s bit leaves the opening narrower at its floor, and the lid won\u2019t go on until the V-bit slopes it.' : '');
     $('cb-edges-only').disabled = !!(errKeys.length || plan.problems.length || edgeWrong || !anyEdges);
+    var rt = toolEntry(v.roughTool), rw = roughWrong(v), rf = roughInBox(v) && roughFeeds(v);
+    $('cb-rtool-field').hidden = !state.changer;
+    $('cb-rough-note').textContent = !v.roughOn ? 'Quicker for a big box, or a drawing with tight corners: a bigger bit clears the insides first, then the box\u2019s bit cuts only round the walls and the floors.'
+      : rw === 'changer' ? 'Needs a tool changer set up in ncSender: the program changes from this bit to the box\u2019s.'
+      : rw === 'none' ? 'Pick a bit bigger than the box\u2019s from the Tool Library.'
+      : rw === 'kind' ? 'Pick an end mill or a bowl bit: not a V-bit or a drill.'
+      : rw === 'small' ? 'Pick a bit bigger than the box\u2019s (' + fmt(v.bit) + ' ' + unit() + '): it would save nothing.'
+      : rw === 'box' ? 'Pick the box\u2019s bit from the Tool Library too, so the program can change back to it after roughing.'
+      : 'First, T' + rt.n + ' clears the insides (feed ' + (state.imperial ? Math.round(rf.feed / 25.4) + ' in/min' : Math.round(rf.feed) + ' mm/min') + (rf.rpm > 0 ? ', ' + Math.round(rf.rpm) + ' RPM' : '') + ', ' + fmt(rf.doc) + ' ' + unit() + ' a pass), leaving ' + fmt(Math.max(v.finishAllow || 0, 0.3)) + ' ' + unit() + ' on the walls and floors and the corners it can\u2019t reach; then the program changes to T' + toolEntry(v.tool).n + ' for the rest.' +
+        (rf.cornerR > 0 ? ' Its rounded corners: a smaller stepover, so the floor it leaves is level enough for the box\u2019s bit.' : '') +
+        (rf.fluteKnown ? '' : ' Its flute length isn\u2019t in the Tool Library, so no more than ' + fmt(ROUGH_DOC) + ' ' + unit() + ' a pass: give it there to go deeper.');
     var mt = toolEntry(v.magTool), mf = magnetsInBox(v) && magnetFeeds(v);
     $('cb-mtool-field').hidden = !state.changer;
     $('cb-mag-note').textContent = !v.magOn || !state.changer || (mt && mt.type === 'drill') ? ''
@@ -6109,7 +6263,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // preview as it's given (Auto Sizes on), Cancel puts the settings back.
   var GUIDE_QS = ['kind', 'size', 'look', 'inside', 'lid', 'finish', 'recipe'];
   var guide = { at: 0, answers: null, before: null, said: [], timer: null };
-  var TOOL_KEYS = [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool']];
+  var TOOL_KEYS = [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool'], ['cb-rtool', 'roughTool']];
   function machineOf() { return state.atc ? 'atc' : state.changer ? 'manual' : 'none'; }
   function loadSettings(from) {
     restore(from);
@@ -6344,7 +6498,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // A preset's corners are its own; saved settings say theirs.
     if (v.charAt(0) === 'p') { from.cornerOwn = PRESETS[i].v.cornerRadius != null ? PRESETS[i].v.cornerRadius : null; from.lipOwn = false; }
     restore(from);
-    [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
+    [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool'], ['cb-rtool', 'roughTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
     if (v.charAt(0) === 's') { $('cb-save-name').value = state.saved[i].name; }
     showPickers();
     if (state.feedsAuto && v.charAt(0) === 'p') fillFeeds();
@@ -6484,6 +6638,7 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-grain').checked = !!saved.grain; $('cb-nest-on').checked = !!saved.nestOn; $('cb-bot-on').checked = !!saved.botOn;
     if (saved.nestOn && saved.nestCut > 0) $('cb-nest-cut').innerHTML = '<option value="0">The whole set</option><option value="' + saved.nestCut + '">Box ' + saved.nestCut + ' on its own</option>';
     $('cb-nest-cut').value = String(saved.nestOn && saved.nestCut > 0 ? saved.nestCut : 0);
+    $('cb-rough-on').checked = !!saved.roughOn;
     $('cb-mag-on').checked = !!saved.magOn; $('cb-notch-on').checked = !!saved.notchOn; $('cb-comp-on').checked = !!saved.compOn;
     $('cb-tray-on').checked = !!saved.trayOn; $('cb-tray-round').checked = !!saved.trayRound;
     state.fills = Array.isArray(saved.compFills) ? saved.compFills.slice() : []; state.fillShape = null; state.pick = saved.compPick > 0 ? Math.round(saved.compPick) : 0;
@@ -6660,6 +6815,8 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-corners-only').addEventListener('click', function () { generate('corners'); });
     $('cb-ctool').addEventListener('change', pickCornerTool);
     $('cb-mtool').addEventListener('change', function () { update(true); });
+    $('cb-rtool').addEventListener('change', function () { update(true); });
+    $('cb-rough-on').addEventListener('change', function () { update(true); });
     $('cb-jtool').addEventListener('change', function () { update(true); });
     // A compartment's Fill: for the one picked (in the list, or tapped in the top view).
     $('cb-fill-pick').addEventListener('change', function () { state.pick = +$('cb-fill-pick').value || 0; update(true); });
