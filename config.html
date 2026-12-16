@@ -4410,11 +4410,11 @@ function boxProgram(plan, f, only) {
     // and nothing is left standing along the wall's foot. A step's: from
     // over the pocket inside it; else the whole floor, from the middle.
     var zf = rough.z0 - rough.depth, leave = cut.depth - rough.depth, hi = cut.t - (fin ? 0 : cut.finish || 0) - rb;
-    var floor = rough === cut ? null : cut.floorFrom !== undefined
-      // (After a roughing bit, from a bit radius in past the step's edge: the
-      // pocket inside it was started on the roughed floor, so its corner
-      // there, which this bit can't reach from inside, is cut from over it.)
-      ? function() { cutLoops(cx, cy, loopsBetween(S, Math.min(hi, cut.floorFrom + (done ? -rb : rb)), hi), zf, leave, 1); }
+    // (After a roughing bit, a step's floor all over too: what was left on
+    // it stands over the pocket inside it as well, and over that pocket's
+    // walls, the dividers between compartments, which nothing else cuts.)
+    var floor = rough === cut ? null : cut.floorFrom !== undefined && !done
+      ? function() { cutLoops(cx, cy, loopsBetween(S, Math.min(hi, cut.floorFrom + rb), hi), zf, leave, 1); }
       : function() { var c2 = Object.assign({}, cut, { z0: zf, depth: leave, finish: 0, band: null }); if (S.kind === 'outline') pocketOutline(cx, cy, c2, S); else pocketRough(cx, cy, c2, S); };
     if (floor && !fin) afterwards('floors', cut.what + ': its floor skimmed', floor);
     if (cut.finish) afterwards('laps', cut.what + ': finishing lap', function() { finishWall(cx, cy, S, cut.t - rb, -cut.finish, short(cut, fin), o.finishDir !== 'climb'); });
@@ -4445,11 +4445,12 @@ function boxProgram(plan, f, only) {
   var LEAVE = 0.3, rest = { cuts: [], info: [] };
   // A pocket that starts on the floor of one cut short before it (list:
   // { z: that one's floor, leave, S, t, cx, cy }), anywhere from that floor
-  // up to what was left on it, and inside it: started on the wood left
+  // up to what was left on it, and inside it (a ring's, tIn: outside its
+  // inner wall too): started on the wood left
   // there instead (the cut moved up that much); else the cut as it is,
   // and on: false.
   function onFloor(list, cut, cx, cy) {
-    var q = (list || []).filter(function(e) { return cut.z0 > e.z - 1e-6 && cut.z0 < e.z + e.leave + 1e-6 && shapeDistance(e.S, e.t, cx - e.cx, cy - e.cy) < 0; })[0];
+    var q = (list || []).filter(function(e) { return cut.z0 > e.z - 1e-6 && cut.z0 < e.z + e.leave + 1e-6 && shapeDistance(e.S, e.t, cx - e.cx, cy - e.cy) < 0 && (e.tIn === undefined || shapeDistance(e.S, e.tIn, cx - e.cx, cy - e.cy) >= 0); })[0];
     if (!q) return { cut: cut, on: false };
     var up = q.z + q.leave - cut.z0;
     return { cut: up > 1e-9 ? Object.assign({}, cut, { z0: cut.z0 + up, depth: cut.depth + up }) : cut, on: true };
@@ -4513,8 +4514,7 @@ function boxProgram(plan, f, only) {
     var S = d.S, fin = cut.finish || 0, corner;
     if (S.kind === 'circle') corner = 0;
     else if (S.kind === 'rect' || S.kind === 'poly') {
-      var c = Math.max(0, (S.cr || 0) + cut.t - d.wall), half = S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n;
-      corner = Math.max(0, d.R - c) * (1 - Math.sin(half));
+      corner = cornerLeft(d.R, Math.max(0, (S.cr || 0) + cut.t - d.wall), S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n);
     } else corner = d.R;
     return Math.max(0, d.wall - fin + Math.max(corner, d.cr) - 2 * rb) + 0.05;
   }
@@ -4525,10 +4525,18 @@ function boxProgram(plan, f, only) {
     if (S.kind === 'outline') corner = d.R;
     else if (inner || S.kind === 'circle') corner = 0;
     else {
-      var c = Math.max(0, (S.cr || 0) + t - wall), half = S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n;
-      corner = Math.max(0, d.R - c) * (1 - Math.sin(half));
+      corner = cornerLeft(d.R, Math.max(0, (S.cr || 0) + t - wall), S.kind === 'rect' ? Math.PI / 4 : Math.PI / 2 - Math.PI / S.n);
     }
     return Math.max(0, wall - fin + Math.max(corner, d.cr) - 2 * rb) + 0.05;
+  }
+  // How far in from a corner's wall (rounded c, its two sides half an
+  // angle off the bisector) wood is left by a bit of radius R: at the
+  // bisector, R / sin(half) - R from the sharp corner; from there to the
+  // rounding, or (when it's a little one) to the straight sides.
+  function cornerLeft(R, c, half) {
+    if (R <= c) return 0;
+    var s = Math.sin(half), arc = (R - c) * (1 / s - 1);
+    return R * (1 - s) >= c ? Math.min(arc, R * (1 - s)) : arc;
   }
   function afterwards(kind, what, run) {
     if (later) later[kind].push({ what: what, run: run }); else run();
@@ -4621,16 +4629,19 @@ function boxProgram(plan, f, only) {
   function ring(cx, cy, cut) {
     var S = cut.shape || HS, a0 = cut.tIn + (cut.finish || 0) + rb, b0 = cut.tOut - (cut.finishOut || 0) - rb;
     var ri = rest.cuts.indexOf(cut), done = ri >= 0 ? rest.info[ri] : null;
+    // After a roughing bit, one on the wood it left on a floor: started on it.
+    if (RO) cut = onFloor(later && later.short, cut, cx, cy).cut;
     var loops = loopsBetween(S, a0, Math.max(a0, b0)), rough = done ? Object.assign({}, cut, { depth: cut.depth - done.leave }) : roughOf(cut);
     var pitch = Math.max(0.2, loopLength(loops[0]) * 0.05);
     // Roughed by the roughing bit: only the loops round its two walls.
     var cutThese = loops;
     if (done) {
       var bIn = ringBand(done, S, cut.tIn, done.wall, cut.finish || 0, true), bOut = ringBand(done, S, cut.tOut, done.wallOut, cut.finishOut || 0, false);
-      var n = Math.max(1, Math.ceil((b0 - a0) / step - 1e-9));
-      cutThese = [];
-      for (var k = 0; k <= n; k++) { var e = a0 + (b0 - a0) * k / n; if (e <= a0 + bIn + 1e-9 || e >= b0 - bOut - 1e-9) { var lp = shapeLoop(S, e); if (lp) cutThese.push(lp); } }
+      // (Each band out to its own edge, not the nearest loop of the whole.)
+      if (a0 + bIn < b0 - bOut) cutThese = loopsBetween(S, a0, a0 + bIn).concat(loopsBetween(S, b0 - bOut, b0));
       if (!cutThese.length) cutThese = loops;
+      // What's cut in it later starts on the wood left on its floor.
+      if (later) later.short.push({ z: cut.z0 - cut.depth, leave: done.leave, S: S, t: cut.tOut, tIn: cut.tIn, cx: cx, cy: cy });
     }
     cutLoops(cx, cy, cutThese, cut.z0, rough.depth, pitch);
     // With a lap: its floor after the laps, out to the finished walls (as a pocket's).

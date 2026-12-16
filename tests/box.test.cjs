@@ -248,6 +248,20 @@ test('a roughing bit: first, clearing the pockets it fits, never where wood stay
   for (const f of [{ ...FEEDS, toolNumber: 0, rough: ROUGH }, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, toolNumber: 0 } }, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, d: plan.o.bit } }])
     assert.doesNotMatch(boxProgram(plan, f).gcode, /roughed|roughing/);
   // Nor in Edges Only and Corners Only.
+  // What it left on a step's floor is skimmed all over, so nothing stands
+  // over the dividers between compartments (none cut there otherwise).
+  const cp = boxPlan({ shape: 'rect', length: 160, width: 110, cornerRadius: 8, stock: 25, lipOn: 'lid', finish: 0, compartments: { layout: 'grid', rows: 2, cols: 2, thickness: 6 } });
+  const cbase = cp.halves.find((h) => h.name === 'base'), cg = boxProgram(cp, { ...FEEDS, toolNumber: 1, rough: ROUGH }).gcode;
+  const sk = cg.indexOf('(Base: opening widened for the lip: its floor skimmed)');
+  assert.ok(sk > 0, 'the opening\'s floor skimmed');
+  const skPts = simulate(cg.slice(sk, cg.indexOf('\n(', sk + 1))).filter((p) => !p.rapid);
+  assert.ok(Math.min(...skPts.map((p) => Math.hypot(p.x - cbase.at.x, p.y - cbase.at.y))) < 3, 'the opening\'s floor skimmed in the middle too');
+  // A hole in a roughed shoulder starts on the wood left on its floor.
+  const mp = boxPlan({ shape: 'rect', length: 160, width: 110, cornerRadius: 12, stock: 25, wall: 10, lipOn: 'base', finish: 0, magnets: { count: 4, diameter: 5, depth: 3 } });
+  const sh = mp.halves.find((h) => h.name === 'base').cuts.find((c) => c.op === 'ring');
+  const mg = boxProgram(mp, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, d: 6.35 } }).gcode, mi = mg.indexOf('(Base: magnet hole 1)');
+  const mPts = simulate(mg.slice(mi, mg.indexOf('\n(', mi + 1))), mPlunge = mPts.slice(0, mPts.findIndex((p) => p.g === 3)).filter((p) => p.g === 1);
+  assert.ok(Math.abs(Math.min(...mPlunge.map((p) => p.z)) - (sh.z0 - sh.depth + 0.3)) < 1e-3, 'the hole plunges to ' + Math.min(...mPlunge.map((p) => p.z)));
 });
 
 test('every floor is cleared all over, at any stepover', () => {
