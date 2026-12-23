@@ -6519,10 +6519,23 @@ if (typeof module !== 'undefined' && module.exports) {
   var current = null;
   // Whether these settings are still the saved ones with that name.
   function asSaved(entry) {
-    var now = settingsNow();
-    // (A setting older saves have and these don't, or the other way, empty.)
-    var say = function (x) { return JSON.stringify(x == null ? null : x); };
-    return Object.keys(entry.v).every(function (k) { return k === 'units' || say(now[k]) === say(entry.v[k]); });
+    var now = settingsNow(), shown = lastPlan ? lastPlan.v : collect().v, sv = entry.v;
+    // Numbers to a hair (a value typed finer than its field shows comes
+    // back rounded); empty and missing alike.
+    var same = function (a, b) {
+      if (a == null || b == null) return a == null && b == null;
+      if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 0.002 + Math.abs(b) * 1e-6;
+      return JSON.stringify(a) === JSON.stringify(b);
+    };
+    return Object.keys(sv).every(function (k) {
+      // A setting these no longer have (an older version's): not a change.
+      if (k === 'units' || !(k in now)) return true;
+      // Corners never typed: the Corner Radius they had.
+      if (k === 'cornerOwn' && sv[k] == null) return same(now[k], sv.cornerRadius) || now[k] == null;
+      // A height saved as typed that now follows the boards: the same if it shows the same.
+      if ((k === 'height' || k === 'lidHeight') && sv[k] != null && now[k] == null) return same(shown[k], sv[k]);
+      return same(now[k], sv[k]);
+    });
   }
   function savedAt(name) { return state.saved.map(function (p) { return p.name.toLowerCase(); }).indexOf(name.toLowerCase()); }
   function startButtons() {
@@ -7146,7 +7159,7 @@ if (typeof module !== 'undefined' && module.exports) {
     await loadTools();
     update(false);
     // (Once the Tool Library's in, so its menus say what was saved.)
-    if (last >= 0 && savedAt(current) === last) {
+    if (last >= 0 && current && savedAt(current) === last) {
       startSaid = 'Your settings \u201c' + current + '\u201d' + (asSaved(state.saved[last]) ? ', as saved.' : ', changed since they were saved: Save to keep the changes under this name.');
       startButtons();
     }
