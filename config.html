@@ -2833,7 +2833,7 @@ function boxPlan(input) {
     need((o.cornerRadius || 0) >= 0, 'Corner Radius can\'t be negative');
     // Under this, the bit leaves the opening's corners rounder than the
     // lip's, and the lip binds there.
-    if (!noLip) need(S.cr + tOpen >= rb - 1e-9, 'Corner Radius must be at least Wall \u2212 Lip Thickness \u2212 Clearance + half the bit' + slantSay + ', so the lip\'s corners fit the opening');
+    if (!noLip) need(S.cr + tOpen >= rb - 1e-9, 'Corner Radius must be at least Wall ' + (plug0 ? '' : '\u2212 Lip Thickness \u2212 Clearance ') + '+ half the bit' + slantSay + ', so the ' + (plug0 ? 'plug\'s' : 'lip\'s') + ' corners fit the opening');
   } else if (!(rect || oval || heart || custom || poly)) need(o.diameter > 0, 'Diameter must be more than 0');
   need(T > 0, 'Stock Thickness must be more than 0');
   need(lidH <= B.lid + 1e-9, 'Lid Height can\'t be more than ' + down2(B.lid - lidH + B.lidOut) + ' mm with this ' + (B.sep ? 'lid board' : 'stock'));
@@ -3155,7 +3155,9 @@ function boxPlan(input) {
     var tops = { base: -faces.base, lid: -faces.lid };
     add(rabbetHalf, 0, 1, tops[rabbetHalf], ed.outside, 'outside seam edge');
     add(lipHalf, 0, 1, tops[lipHalf] - lipUp, ed.outside, 'outside seam edge');
-    add(rabbetHalf, tRabbet, -1, tops[rabbetHalf], lead, 'opening edge');
+    // (A plug the inside's size: the base's inside edge is the opening's,
+    // its Lead-In or its Inside Rim, whichever is deeper.)
+    add(rabbetHalf, tRabbet, -1, tops[rabbetHalf], plug0 ? Math.max(lead, ed.pocket || 0) : lead, 'opening edge');
     add(lipHalf, tLip, 1, tops[lipHalf], lead, 'lip\'s outer edge');
     // The V-bit's tip at the foot of each slope: the opening's floor, the shoulder.
     if (slope && !part) {
@@ -3198,10 +3200,12 @@ function boxPlan(input) {
     // as high as the lip, must clear it (a V-bit's cone at the lip's top,
     // no wider than the bit, in from its axis out in the air; a roundover
     // bit's head).
-    if (ed.outside > 0 && !drop && !noLip) {
+    // (No lip: nothing stands over the seam; the waste round a faced half
+    // is still cleared as far as the bit reaches.)
+    if (ed.outside > 0 && !drop) {
       var eS = edgeAt[lipHalf].filter(function(x) { return x.what === 'outside seam edge'; })[0];
       var inward = vbit ? Math.min(tip / 2 + (lipUp + (eS ? eS.depth : ed.outside)) * tan, ed.diameter / 2) - (eS ? eS.u * (eS.t - eS.at) : tip / 2) : R;
-      need(inward <= -tLip - 0.3, 'The outside seam\'s bit would cut into the lip: make the seam smaller, the Wall thicker, the Lip Height lower, or use a narrower V-bit');
+      if (!noLip) need(inward <= -tLip - 0.3, 'The outside seam\'s bit would cut into the lip: make the seam smaller, the Wall thicker, the Lip Height lower, or use a narrower V-bit');
       ['base', 'lid'].forEach(function(h) {
         var e = edgeAt[h].filter(function(x) { return x.what === 'outside seam edge'; })[0], high = e ? -e.z0 + e.depth : 0;
         // From the edge: the bit's axis half the tip out, its widest at that height.
@@ -3821,6 +3825,10 @@ function shapeOf(o, mirror) {
 // half its opening's cut in is made as deep as it (lip): no step there.
 // How far the lip stands up past where the halves meet: the Lip Height
 // less the Clearance; 0 without a lip (Lip Height 0, the lid set on).
+// How far in from the inside's wall the widened opening goes: the Lip
+// Thickness and the Clearance; none with no lip, or a solid lid's plug
+// with Lip Thickness 0 (the plug smaller instead).
+function lipIn(o) { return !(o.lipHeight > 0) && o.lidStyle !== 'drop' || o.lidStyle === 'plug' && o.lipWidth === 0 ? 0 : o.lipWidth + o.clearance; }
 function lipUpOf(o) { return o.lipHeight > 0 || o.lidStyle === 'drop' ? o.lipHeight - o.clearance : 0; }
 function boardsOf(o) {
   var sep = o.cut === 'base' || o.cut === 'lid' || o.cut === 'bottom', T = o.stock, lid = (o.cut === 'base' || o.cut === 'lid') && o.lidStock > 0 ? o.lidStock : T;
@@ -3987,7 +3995,7 @@ function shrunk(o, d, at) {
   } else if (o.shape === 'rect' || o.shape === 'oval' || o.shape === 'heart') { n.length = o.length - 2 * d; n.width = o.width - 2 * d; }
   else if (o.shape === 'poly') n.flats = o.flats - 2 * d;
   else n.diameter = o.diameter - 2 * d;
-  if (o.shape !== 'circle' && o.shape !== 'oval') n.cornerRadius = Math.max((o.cornerRadius || 0) - d, n.wall - n.lipWidth - n.clearance + n.bit / 2);
+  if (o.shape !== 'circle' && o.shape !== 'oval') n.cornerRadius = Math.max((o.cornerRadius || 0) - d, n.wall - lipIn(n) + n.bit / 2);
   return fitIn(n, at) ? n : null;
 }
 // Smaller (its corners as they are) by as much as it sticks out past the
@@ -4248,7 +4256,7 @@ function fitOption(input, imperial, before) {
       else ok = lower();
     }
     else if (/Corner Radius must be at least/.test(p) && (o.shape === 'rect' || o.shape === 'poly' || o.shape === 'heart' || o.shape === 'custom')) {
-      var need = o.wall - o.lipWidth - o.clearance + o.bit / 2 + (slope ? o.lipHeight * slant : 0);
+      var need = o.wall - lipIn(o) + o.bit / 2 + (slope ? o.lipHeight * slant : 0);
       if (o.cornerRadius < need - 1e-9) { put('cornerRadius', upHalf(need)); ok = true; } else ok = slope && lower();
     } else if (/ends are too tight/.test(p)) ok = slope && lower();
     else if (ed && /Inside Rim/.test(p)) ok = shrink('edges.pocket');
@@ -5551,11 +5559,11 @@ if (typeof module !== 'undefined' && module.exports) {
     lift = 0;
     var plan = P0, o = P0.o, R = R0;
     function boxSection(plan) {
-    var o = plan.o, T = plan.baseHeight, LH = plan.lidHeight, R = loopPoint(shapeLoop(plan.shape, 0), 0).x, Ri = R + plan.tInside, c = o.clearance > 0 ? Math.max(o.clearance, 0.4) : 0;
+    var o = plan.o, T = plan.baseHeight, LH = plan.lidHeight, R = loopPoint(shapeLoop(plan.shape, 0), 0).x, Ri = R + plan.tInside, c = o.clearance > 0 && !plan.noLip ? Math.max(o.clearance, 0.4) : 0;
     // (The Clearance drawn at least 0.4, to be seen; none when it's 0. A
     // solid lid with Lip Thickness 0: the plug that much in from the
     // inside, the base's wall straight.)
-    var lipW = plan.plug0 ? -c : o.lipWidth;
+    var lipW = plan.plug0 ? -c : plan.noLip ? 0 : o.lipWidth;
     var lipBase = o.lipOn !== 'lid';
     // A glued-on floor: the ring and the lid drawn up on it by where the
     // ring sits (b0), the ring with no floor of its own.
@@ -5564,6 +5572,16 @@ if (typeof module !== 'undefined' && module.exports) {
     // One wall's section, x from inner to outer (a side: +1 right, -1 left).
     // A corner [x, y, edge] is chamfered or rounded over as the edge says.
     function poly(pts, cls) {
+      // A point on the one before (a step of no size: no lip, no
+      // Clearance) is dropped, its edge kept: a corner needs two sides.
+      var q = [];
+      pts.forEach(function (p) {
+        var l = q[q.length - 1];
+        if (l && Math.abs(l[0] - p[0]) < 1e-9 && Math.abs(l[1] - p[1]) < 1e-9) { if (p[2] && !l[2]) q[q.length - 1] = p; }
+        else q.push(p);
+      });
+      if (q.length > 1 && Math.abs(q[0][0] - q[q.length - 1][0]) < 1e-9 && Math.abs(q[0][1] - q[q.length - 1][1]) < 1e-9) { var z = q.pop(); if (z[2] && !q[0][2]) q[0] = z; }
+      pts = q;
       var flat = [];
       pts.forEach(function (p, i) {
         if (!p[2]) { flat.push(p); return; }
@@ -5706,7 +5724,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // The sizes, labelled down the left, each pointing at its part of the
     // left wall: a tap on one goes to its field.
     var BT = P0.bottom, BI = !!(BT && BT.style === 'inset'), B0 = BT && !BI ? BT.up : 0;
-    var Ri = R + P0.tInside, lw = o.lipWidth, c = Math.max(o.clearance, 0.4), lipTop = B0 + P0.baseHeight, lipBot = lipTop - P0.lipUp;
+    var c = o.clearance > 0 ? Math.max(o.clearance, 0.4) : 0, Ri = R + P0.tInside, lw = P0.plug0 ? -c : o.lipWidth, lipTop = B0 + P0.baseHeight, lipBot = lipTop - P0.lipUp;
     var dropP = P0.lidStyle === 'drop';
     var tags = (P0.lidStyle === 'plug' || dropP ? [] : [['cb-top-t', 'Lid Top', -R * 0.4, hTot - o.top / 2]]).concat(P0.noLip ? [] : [
       dropP ? ['cb-bot-t', 'Lid Panel', -(Ri + lw) * 0.5, lipTop - P0.lipUp * 0.5] : ['cb-lip-h', 'Lip Height', -(Ri + lw / 2), lipTop - o.lipHeight * 0.2],
@@ -6003,7 +6021,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-lip-h', 'cb-lid-h'].forEach(function (id) { $(id).closest('.cb-field').hidden = v.lidStyle === 'drop'; });
     if (!state.fitHint) state.fitHint = $('cb-fit-hint').textContent;
     $('cb-fit-hint').textContent = v.lidStyle === 'drop' ? 'Drop-In: the lid is a flat panel from the Floor Board, cut with Floor Only, sitting flush in a rabbet round the ring\u2019s top as deep as the board. Lip Thickness is how far it laps onto the ledge; the Clearance is the gap round it.'
-      : !(v.lipHeight > 0) ? 'Lip Height 0: no lip. The halves meet flat and the lid is set on (magnets hold it, if you add them); Lip Thickness and Clearance aren\u2019t used.'
+      : !(v.lipHeight > 0) ? 'Lip Height 0: no lip. The halves meet flat and the lid is set on (magnets hold it, if you add them); Lip Thickness, Lead-In and the lip\u2019s Clearance aren\u2019t used.'
       : v.lidStyle === 'plug' && v.lipWidth === 0 ? 'Solid lid, Lip Thickness 0: the lid\u2019s plug is the base\u2019s inside, the Clearance smaller all round, and the base\u2019s walls go straight down (no widened opening).' : state.fitHint;
     var inset = v.bottomStyle === 'inset';
     // An inset floor's panel needs its own board's thickness.
@@ -6139,8 +6157,8 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-ein').closest('.cb-field').hidden = v.slope && v.edgeBit !== 'round';
     $('cb-eslope').closest('.cb-field').hidden = !(v.slope && v.edgeBit !== 'round');
     $('cb-generate').disabled = !!(errKeys.length || probs.length || tooBig);
-    // (No lip: nothing to try the fit of.)
-    $('cb-testfit').disabled = !!(errKeys.length || plan.problems.length || tooBig || plan.noLip);
+    // (No lip: nothing to try the fit of; a plug the inside's size: its fit is the box's own.)
+    $('cb-testfit').disabled = !!(errKeys.length || plan.problems.length || tooBig || plan.noLip || plan.plug0);
     if (!errKeys.length) {
       try { topView(plan); sideView(plan); } catch (e) {
         // Not a stale picture: blank, and why in the console.

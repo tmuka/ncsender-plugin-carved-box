@@ -575,6 +575,12 @@ test('Lip Height 0: no lip, the halves meet flat, the lid set on', () => {
       checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
     }
   }
+  // A faced half's waste is cleared as far as the seam's bit reaches (and the Gap must allow it).
+  const wide = { ...base, baseHeight: 30, lidHeight: 12, edges: { bit: 'v', angle: 90, diameter: 12.7, vtip: 0.2, outside: 1 } };
+  assert.ok(boxPlan({ ...wide, gap: 8 }).problems.some((p) => /reaches too far for the Gap/.test(p)));
+  const wp = boxPlan({ ...wide, gap: 20 }), face = wp.halves.find((h) => h.name === 'lid').cuts.find((c) => /faced down/.test(c.what));
+  assert.ok(face.t > 6, 'faced waste cleared to ' + face.t);
+  check({ ...wide, gap: 20 });
   assert.ok(boxPlan({ ...base, edges: { ...V, slope: true } }).problems.some((p) => /Sloped Lip needs a Lip Height/.test(p)));
   assert.ok(boxPlan({ ...base, lipHeight: -1 }).problems.some((p) => /negative/.test(p)));
 });
@@ -593,6 +599,10 @@ test('a solid lid with Lip Thickness 0: the plug the Clearance smaller than the 
       checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
     }
   }
+  // Its corners: at least the Wall and half the bit (fixed by the fit option), and no Test Fit's lip to fail.
+  const sq = { lipOn: 'lid', lidStyle: 'plug', lipHeight: 5, lipWidth: 0, clearance: 0.3, wall: 9, stock: 40, shape: 'rect', length: 100, width: 70, cornerRadius: 2, bit: 3.175 };
+  assert.ok(boxPlan(sq).problems.some((p) => /at least Wall \+ half the bit/.test(p)), boxPlan(sq).problems.join(' '));
+  assert.deepEqual(boxPlan({ ...sq, cornerRadius: 9 + 3.175 / 2 }).problems, []);
   // A carved lid's lip still needs a thickness.
   assert.ok(boxPlan({ lipOn: 'lid', lipWidth: 0 }).problems.some((p) => /Lip Thickness must be more than 0/.test(p)));
 });
