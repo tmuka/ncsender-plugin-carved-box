@@ -558,6 +558,27 @@ test('the step\'s inner edge: a V-bit too wide for the step at its axis goes fur
   }
 });
 
+test('Lip Height 0: no lip, the halves meet flat, the lid set on', () => {
+  const base = { lipHeight: 0, wall: 9, stock: 40, lidHeight: 12, bit: 3.175, gap: 15 };
+  const V = { bit: 'v', angle: 60, diameter: 6.35, vtip: 0.3, outside: 1, inside: 1, pocket: 1 };
+  for (const extra of [{}, { lipOn: 'lid' }, { lipOn: 'lid', lidStyle: 'plug' }, { shape: 'rect', length: 120, width: 80, cornerRadius: 4 },
+    { shape: 'heart', length: 120, width: 115, cornerRadius: 10 }, { magnets: { count: 4, diameter: 5, depth: 3 }, notch: { width: 14, depth: 5 } },
+    { edges: V, magnets: { count: 4, diameter: 5, depth: 3 } }, { lipOn: 'lid', edges: V }, { compartments: { layout: 'grid', rows: 1, cols: 2, thickness: 6 } },
+    { corners: { diameter: 6.35, radius: 3.175 }, finish: 0.3 }]) {
+    const input = { ...base, ...extra }, { plan } = check(input);
+    assert.equal(plan.lipUp, 0);
+    for (const h of plan.halves) assert.ok(!h.cuts.some((c) => /lip/.test(c.what) || !(c.depth > 0)), JSON.stringify(h.cuts.map((c) => c.what + ' ' + c.depth)));
+    // Closed: the two halves' heights, nothing overlapping.
+    assert.ok(Math.abs(plan.closedHeight - (plan.halves.find((h) => h.name === 'base').height + plan.halves.find((h) => h.name === 'lid').height)) < 1e-6, plan.closedHeight);
+    if (extra.edges) {
+      for (const h of ['base', 'lid']) assert.deepEqual(plan.edges[h].map((e) => e.what).sort(), extra.lidStyle === 'plug' && h === 'lid' ? ['outside seam edge'] : ['inside edge', 'outside seam edge']);
+      checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
+    }
+  }
+  assert.ok(boxPlan({ ...base, edges: { ...V, slope: true } }).problems.some((p) => /Sloped Lip needs a Lip Height/.test(p)));
+  assert.ok(boxPlan({ ...base, lipHeight: -1 }).problems.some((p) => /negative/.test(p)));
+});
+
 test('edges that don\'t fit say why', () => {
   const said = (o, re) => assert.ok(boxPlan(o).problems.some((p) => re.test(p)), JSON.stringify(o) + ' ' + boxPlan(o).problems);
   const V = { bit: 'v', angle: 90, diameter: 12.7 };
