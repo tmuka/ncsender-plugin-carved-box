@@ -15,10 +15,12 @@ const TRAVEL = 5;
 // (rapid: a G0 that moves sideways or goes down; a G0 straight up is a lift).
 function simulate(gcode) {
   const pts = [];
-  let x = 0, y = 0, z = 5, sec = '';
+  let x = 0, y = 0, z = 5, sec = '', tool = 0;
   for (const raw of gcode.split('\n')) {
     const line = raw.split(';')[0].trim();
     if (line[0] === '(') sec = line;
+    const m6 = line.match(/^M6 T(\d+)/);
+    if (m6) tool = +m6[1];
     if (!line || line[0] === '(') continue;
     // Up to the machine's safe height: far over the stock.
     if (/G53/.test(line)) { if (/Z/.test(line)) z = SAFE; continue; }
@@ -29,7 +31,7 @@ function simulate(gcode) {
     if (g === 0 || g === 1) {
       const n = Math.max(1, Math.ceil(Math.hypot(nx - x, ny - y, nz - z) / 0.5));
       const rapid = g === 0 && (nx !== x || ny !== y || nz < z), sideways = g === 0 && (nx !== x || ny !== y);
-      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g, sec });
+      for (let k = 1; k <= n; k++) pts.push({ x: x + (nx - x) * k / n, y: y + (ny - y) * k / n, z: z + (nz - z) * k / n, rapid, sideways, g, sec, tool });
     } else if (g === 2 || g === 3) {
       const cx = x + w.I, cy = y + w.J, r = Math.hypot(x - cx, y - cy);
       let a0 = Math.atan2(y - cy, x - cx), a1 = Math.atan2(ny - cy, nx - cx);
@@ -38,7 +40,7 @@ function simulate(gcode) {
       const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) * r / 0.5));
       for (let k = 1; k <= n; k++) {
         const a = a0 + (a1 - a0) * k / n;
-        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g, sec });
+        pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), z: z + (nz - z) * k / n, rapid: false, g, sec, tool });
       }
     }
     x = nx; y = ny; z = nz;
@@ -208,6 +210,58 @@ test('with a Finish Allowance: the floor roughed short, the lap a hair over it, 
   const cpts = simulate(cg.slice(cg.indexOf('(Base: inside, its floor short of the corners)'))), plunge = cpts.slice(0, cpts.findIndex((p) => p.g === 3)).filter((p) => p.g === 1);
   const startZ = Math.min(...plunge.map((p) => p.z));
   assert.ok(Math.abs(startZ - (cin.z0 - cin.depth + 0.3)) < 1e-3, 'the corners\' pocket plunges to ' + startZ);
+});
+
+test('a roughing bit: first, clearing the pockets it fits, never where wood stays; then the box\'s bit, quicker', () => {
+  const ROUGH = { d: 12.7, cornerR: 0, toolNumber: 7, feed: 3000, plunge: 600, rpm: 16000, doc: 4, stepoverPct: 40 };
+  for (const [input, rough] of [
+    [{ shape: 'rect', length: 160, width: 110, cornerRadius: 8, stock: 25, lipOn: 'lid', finish: 0.3 }, ROUGH],
+    [{ shape: 'heart', length: 130, width: 125, cornerRadius: 10, stock: 25, lipOn: 'base', finish: 0 }, ROUGH],
+    [{ shape: 'poly', sides: 6, flats: 120, cornerRadius: 8, stock: 25, lipOn: 'lid', finish: 0.3, corners: { diameter: 6.35, radius: 3.175 } }, { ...ROUGH, d: 19.05, cornerR: 6.35 }]]) {
+    const plan = boxPlan(input);
+    assert.deepEqual(plan.problems, [], JSON.stringify(input));
+    const f = { ...FEEDS, toolNumber: 1 }, plain = boxProgram(plan, f), r = boxProgram(plan, { ...f, rough });
+    const lines = r.gcode.split('\n'), m6 = lines.filter((l) => /^M6/.test(l));
+    assert.match(m6[0], /^M6 T7 .*roughing/);
+    assert.match(m6[1], /^M6 T1\b/);
+    // Nothing cut before the box's bit comes back but the roughing.
+    const r0 = lines.findIndex((l) => /^M6 T7/.test(l)), first = lines.findIndex((l) => /^M6 T1\b/.test(l));
+    const between = lines.slice(r0, first).filter((l) => /^\((Base|Lid|Box \d+ \w+): /.test(l));
+    assert.ok(between.length && between.every((l) => /, roughed\)$/.test(l)), 'only roughing before the box\'s bit: ' + between.join(' '));
+    assert.ok(!lines.slice(0, r0).some((l) => /^G[123] /.test(l)), 'cut before the roughing bit');
+    assert.ok(r.minutes < plain.minutes * 0.8, r.minutes + ' vs ' + plain.minutes);
+    // Where the roughing bit went: as if the box's bit were that big (its
+    // corners ignored: a bowl bit cuts less than an end mill its size).
+    const pts = simulate(r.gcode), big = { ...plan, o: { ...plan.o, bit: rough.d } };
+    for (const p of pts) {
+      if (p.tool !== 7 || p.rapid || p.z >= 0) continue;
+      const near = (h) => shapeDistance(h.shape || h.plan.shape, 0, p.x - h.at.x, p.y - h.at.y);
+      const half = plan.halves.reduce((a, b) => near(a) <= near(b) ? a : b);
+      const bh = { ...half, plan: half.plan ? { ...half.plan, o: { ...half.plan.o, bit: rough.d } } : undefined };
+      assert.ok(allowed(big, bh, p), 'the roughing bit cut where wood stays: ' + JSON.stringify(p));
+    }
+    // The whole program still passes the usual checks (the box's bit's moves).
+    check(input, { toolNumber: 1, rough });
+  }
+  // Not without a tool change both ways, nor a bit no bigger than the box's.
+  const plan = boxPlan({ finish: 0.3 });
+  for (const f of [{ ...FEEDS, toolNumber: 0, rough: ROUGH }, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, toolNumber: 0 } }, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, d: plan.o.bit } }])
+    assert.doesNotMatch(boxProgram(plan, f).gcode, /roughed|roughing/);
+  // Nor in Edges Only and Corners Only.
+  // What it left on a step's floor is skimmed all over, so nothing stands
+  // over the dividers between compartments (none cut there otherwise).
+  const cp = boxPlan({ shape: 'rect', length: 160, width: 110, cornerRadius: 8, stock: 25, lipOn: 'lid', finish: 0, compartments: { layout: 'grid', rows: 2, cols: 2, thickness: 6 } });
+  const cbase = cp.halves.find((h) => h.name === 'base'), cg = boxProgram(cp, { ...FEEDS, toolNumber: 1, rough: ROUGH }).gcode;
+  const sk = cg.indexOf('(Base: opening widened for the lip: its floor skimmed)');
+  assert.ok(sk > 0, 'the opening\'s floor skimmed');
+  const skPts = simulate(cg.slice(sk, cg.indexOf('\n(', sk + 1))).filter((p) => !p.rapid);
+  assert.ok(Math.min(...skPts.map((p) => Math.hypot(p.x - cbase.at.x, p.y - cbase.at.y))) < 3, 'the opening\'s floor skimmed in the middle too');
+  // A hole in a roughed shoulder starts on the wood left on its floor.
+  const mp = boxPlan({ shape: 'rect', length: 160, width: 110, cornerRadius: 12, stock: 25, wall: 10, lipOn: 'base', finish: 0, magnets: { count: 4, diameter: 5, depth: 3 } });
+  const sh = mp.halves.find((h) => h.name === 'base').cuts.find((c) => c.op === 'ring');
+  const mg = boxProgram(mp, { ...FEEDS, toolNumber: 1, rough: { ...ROUGH, d: 6.35 } }).gcode, mi = mg.indexOf('(Base: magnet hole 1)');
+  const mPts = simulate(mg.slice(mi, mg.indexOf('\n(', mi + 1))), mPlunge = mPts.slice(0, mPts.findIndex((p) => p.g === 3)).filter((p) => p.g === 1);
+  assert.ok(Math.abs(Math.min(...mPlunge.map((p) => p.z)) - (sh.z0 - sh.depth + 0.3)) < 1e-3, 'the hole plunges to ' + Math.min(...mPlunge.map((p) => p.z)));
 });
 
 test('every floor is cleared all over, at any stepover', () => {
