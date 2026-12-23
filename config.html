@@ -6513,6 +6513,30 @@ if (typeof module !== 'undefined' && module.exports) {
   }
   // What Load, Save or Delete last did; Delete asks again before it deletes.
   var startSaid = '', deleteArmed = null;
+  // The name of your saved settings last loaded or saved (kept with the
+  // dialog's settings, so it's back in the name field next time); null
+  // after a preset, or once they're deleted.
+  var current = null;
+  // Whether these settings are still the saved ones with that name.
+  function asSaved(entry) {
+    var now = settingsNow(), shown = lastPlan ? lastPlan.v : collect().v, sv = entry.v;
+    // Numbers to a hair (a value typed finer than its field shows comes
+    // back rounded); empty and missing alike.
+    var same = function (a, b) {
+      if (a == null || b == null) return a == null && b == null;
+      if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 0.002 + Math.abs(b) * 1e-6;
+      return JSON.stringify(a) === JSON.stringify(b);
+    };
+    return Object.keys(sv).every(function (k) {
+      // A setting these no longer have (an older version's): not a change.
+      if (k === 'units' || !(k in now)) return true;
+      // Corners never typed: the Corner Radius they had.
+      if (k === 'cornerOwn' && sv[k] == null) return same(now[k], sv.cornerRadius) || now[k] == null;
+      // A height saved as typed that now follows the boards: the same if it shows the same.
+      if ((k === 'height' || k === 'lidHeight') && sv[k] != null && now[k] == null) return same(shown[k], sv[k]);
+      return same(now[k], sv[k]);
+    });
+  }
   function savedAt(name) { return state.saved.map(function (p) { return p.name.toLowerCase(); }).indexOf(name.toLowerCase()); }
   function startButtons() {
     var name = $('cb-save-name').value.trim();
@@ -6531,7 +6555,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (v.charAt(0) === 'p') { from.cornerOwn = PRESETS[i].v.cornerRadius != null ? PRESETS[i].v.cornerRadius : null; from.lipOwn = false; }
     restore(from);
     [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool'], ['cb-rtool', 'roughTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
-    if (v.charAt(0) === 's') { $('cb-save-name').value = state.saved[i].name; }
+    if (v.charAt(0) === 's') { $('cb-save-name').value = state.saved[i].name; current = state.saved[i].name; } else current = null;
     showPickers();
     if (state.feedsAuto && v.charAt(0) === 'p') fillFeeds();
     update(true);
@@ -6549,6 +6573,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // A drawing only with a drawing's settings (loading others keeps the one open).
     if (entry.v.shape !== 'custom') delete entry.v.outline;
     if (at >= 0) state.saved[at] = entry; else { state.saved.push(entry); at = state.saved.length - 1; }
+    current = name;
     persist();
     startSaid = 'Saved as \u201c' + name + '\u201d.';
     renderStart('');
@@ -6564,6 +6589,7 @@ if (typeof module !== 'undefined' && module.exports) {
     }
     deleteArmed = null;
     var gone = state.saved.splice(at, 1)[0];
+    if (current && current.toLowerCase() === gone.name.toLowerCase()) current = null;
     persist();
     startSaid = 'Deleted \u201c' + gone.name + '\u201d.';
     renderStart('');
@@ -6571,7 +6597,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   function persist() {
     if (!lastPlan) return;
-    fetch(BASE_URL + '/api/plugins/' + PLUGIN + '/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: settingsNow(), saved: state.saved, saveFiles: $('cb-save-files').checked }) }).catch(function () {});
+    fetch(BASE_URL + '/api/plugins/' + PLUGIN + '/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: settingsNow(), saved: state.saved, current: current, saveFiles: $('cb-save-files').checked }) }).catch(function () {});
   }
   // Save to File Manager (as QuickCut's): into File Manager \u203a Carved Box
   // under the generated name; a name already there gets " (2)", " (3)"...
@@ -7119,12 +7145,24 @@ if (typeof module !== 'undefined' && module.exports) {
     $('cb-save-files').addEventListener('change', persist);
     restore();
     wire();
+    // Your saved settings last opened: their name back in the name field.
+    var last = initialConfig && initialConfig.current ? savedAt(String(initialConfig.current)) : -1;
+    if (last >= 0) {
+      current = state.saved[last].name;
+      $('cb-save-name').value = current;
+      startSaid = 'Your settings \u201c' + current + '\u201d.';
+    }
     renderStart('');
     if (state.feedsAuto && !(initialConfig && initialConfig.v && initialConfig.v.feed)) fillFeeds();
     update(false);
     wireStockThickness();
     await loadTools();
     update(false);
+    // (Once the Tool Library's in, so its menus say what was saved.)
+    if (last >= 0 && current && savedAt(current) === last) {
+      startSaid = 'Your settings \u201c' + current + '\u201d' + (asSaved(state.saved[last]) ? ', as saved.' : ', changed since they were saved: Save to keep the changes under this name.');
+      startButtons();
+    }
   }
   init();
 })();
