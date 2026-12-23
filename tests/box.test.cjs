@@ -579,6 +579,24 @@ test('Lip Height 0: no lip, the halves meet flat, the lid set on', () => {
   assert.ok(boxPlan({ ...base, lipHeight: -1 }).problems.some((p) => /negative/.test(p)));
 });
 
+test('a solid lid with Lip Thickness 0: the plug the Clearance smaller than the inside, no widened opening', () => {
+  const V = { bit: 'v', angle: 60, diameter: 6.35, vtip: 0.3, outside: 1, inside: 1, pocket: 1 };
+  for (const extra of [{}, { edges: V, magnets: { count: 3, diameter: 5, depth: 3 } }, { shape: 'rect', length: 120, width: 80, cornerRadius: 16 }]) {
+    const input = { lipOn: 'lid', lidStyle: 'plug', lipHeight: 6, lipWidth: 0, clearance: 0.4, wall: 12.7, stock: 44, lidHeight: 6.35, bit: 3.175, gap: 15, ...extra };
+    const { plan } = check(input);
+    assert.ok(Math.abs(plan.tRabbet - plan.tInside) < 1e-9 && Math.abs(plan.tLip - (plan.tInside - 0.4)) < 1e-9, plan.tLip);
+    const base = plan.halves.find((h) => h.name === 'base');
+    assert.ok(!base.cuts.some((c) => /opening widened/.test(c.what)), base.cuts.map((c) => c.what).join(', '));
+    assert.ok(Math.abs(base.cuts.find((c) => c.what === 'inside').z0) < 1e-9);
+    if (extra.edges) {
+      assert.ok(!plan.notes.some((n) => /Inside Rim/.test(n)), plan.notes.join(' '));
+      checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
+    }
+  }
+  // A carved lid's lip still needs a thickness.
+  assert.ok(boxPlan({ lipOn: 'lid', lipWidth: 0 }).problems.some((p) => /Lip Thickness must be more than 0/.test(p)));
+});
+
 test('edges that don\'t fit say why', () => {
   const said = (o, re) => assert.ok(boxPlan(o).problems.some((p) => re.test(p)), JSON.stringify(o) + ' ' + boxPlan(o).problems);
   const V = { bit: 'v', angle: 90, diameter: 12.7 };

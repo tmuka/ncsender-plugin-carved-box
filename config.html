@@ -2767,8 +2767,11 @@ function boxPlan(input) {
   // Lip Height 0: no lip; the halves meet flat at the seam, the lid set
   // on (the opening and the lip's outside both on the inside's wall).
   var noLip = !(o.lipHeight > 0) && o.lidStyle !== 'drop';
+  // A solid lid with Lip Thickness 0: its plug fits the base's inside as
+  // it is, the Clearance smaller all round (no widened opening).
+  var plug0 = !noLip && o.lidStyle === 'plug' && o.lipWidth === 0;
   // The outline moved in to the inside, the widened opening, the lip's outside.
-  var tInside = -w, tRabbet = noLip ? tInside : -(w - o.lipWidth - o.clearance), tLip = noLip ? tInside : -(w - o.lipWidth);
+  var tInside = -w, tRabbet = noLip || plug0 ? tInside : -(w - o.lipWidth - o.clearance), tLip = noLip ? tInside : plug0 ? tInside - o.clearance : -(w - o.lipWidth);
   // The opening's as deep as the Lip Height; the lip stands the Clearance
   // lower (its shoulder cut that much less), so it doesn't touch the
   // bottom of the opening and the halves still meet on the shoulder.
@@ -2906,7 +2909,8 @@ function boxPlan(input) {
   if (noLip) need(!slope, 'A Sloped Lip needs a Lip Height');
   if (noLip) need(!inset, 'An Inset Floor needs a Lip Height: the lid\'s lip holds the ring');
   need(!(o.lipHeight > 0) || lipUp > 0.5, 'Lip Height must be at least 0.5 mm more than the Clearance');
-  need(noLip || o.lipWidth > 0, 'Lip Thickness must be more than 0');
+  need(noLip || plug0 || o.lipWidth > 0, 'Lip Thickness must be more than 0' + (o.lidStyle === 'plug' ? ', or 0 for a plug the size of the inside' : ''));
+  if (plug0) need(!slope, 'A Sloped Lip needs a Lip Thickness');
   need(o.clearance >= 0, 'Clearance can\'t be negative');
   need(deep - w > rb + (o.finish > 0 ? o.finish : 0), 'Wall too thick for the size: the inside must be wider than the bit');
   // A heart's inside in one piece where the walls are (deeper, its pocket
@@ -3170,7 +3174,7 @@ function boxPlan(input) {
     // further out (the tip deeper, the chamfer the same), as far as the
     // edge stays on the cone and the inside has room.
     var stepW = tOpen - tInside, upStep = rabbetDepth + ed.pocket, stepLim = stepW - 0.3, stepS = 0, stepZ = tops[rabbetHalf] - rabbetDepth;
-    var stepFits = !flush && !noLip && ePk <= stepLim;
+    var stepFits = !flush && !noLip && !plug0 && ePk <= stepLim;
     if (stepFits && vbit && !(slope && !part) && upStep * tan - slopeD * tan > stepLim + 1e-9) {
       // (Up to the next 0.01, a hair more for the tip's 0.001 steps, and no
       // less than the smallest shift the bit takes: the 0.3 kept.)
@@ -3179,14 +3183,14 @@ function boxPlan(input) {
       stepFits = stepS === 0 || shiftFor(rabbetHalf, tInside, -1, stepZ, ed.pocket, 'step\'s inner edge', stepS) >= stepS - 1e-9;
     } else if (stepFits && !vbit) stepFits = R <= stepLim;
     if (stepFits) add(rabbetHalf, tInside, -1, stepZ, ed.pocket, 'step\'s inner edge', stepS);
-    else if (ed.pocket > 0 && !flush && !inset && !noLip) notes.push('Inside Rim: the step\'s inner edge in the ' + rabbetHalf + ' is left as it is, as the edge bit would cut the opening\'s wall above it. A narrower V-bit, a wider Lip Thickness or a lower Lip Height lets it be cut.');
+    else if (ed.pocket > 0 && !flush && !inset && !noLip && !plug0) notes.push('Inside Rim: the step\'s inner edge in the ' + rabbetHalf + ' is left as it is, as the edge bit would cut the opening\'s wall above it. A narrower V-bit, a wider Lip Thickness or a lower Lip Height lets it be cut.');
     // What each edge leaves: the rim between the outline and the widened
     // opening, the shoulder outside the lip, the lip itself.
     need(eOut + eRim <= -tRabbet - 0.5, 'Edges too big for the rim round the widened opening: make them smaller, or the wall thicker');
     if (part) need(slopeH >= 0.5, 'Slope Height must be at least 0.5 mm, or empty for the whole lip');
     if (slope) need(eIn + ePk <= o.lipWidth - 1, 'Sloped lip: at the V-bit\'s ' + +(+ed.angle).toFixed(1) + '\u00b0, the lip slants in ' + (eIn + ePk).toFixed(2) + ' mm' + (ePk > 0 ? ' (with the Inside Rim)' : '') +
       ', and the lip is ' + (+o.lipWidth).toFixed(2) + ' mm thick: it needs 1 mm more than the slant. Make the Lip Thickness ' + (eIn + ePk + 1).toFixed(2) + ' mm or more, the Lip Height lower, or use a V-bit with a narrower angle');
-    else if (!noLip) need(eIn + ePk <= o.lipWidth - 0.3, 'Lead-In and Inside Rim too big for the lip: they take ' + (eIn + ePk).toFixed(2) + ' mm of it');
+    else if (!noLip && !plugLid) need(eIn + ePk <= o.lipWidth - 0.3, 'Lead-In and Inside Rim too big for the lip: they take ' + (eIn + ePk).toFixed(2) + ' mm of it');
     // The lip's inner edge at its top; the step's down at the opening's
     // floor (when it's cut), each 1 mm above its half's inside.
     if (ed.pocket > 0) need(!(!drop && !(plugLid && lipHalf === 'lid') && ed.pocket >= height[lipHalf] - under[lipHalf] - 1) && !(noLip && ed.pocket >= height[rabbetHalf] - under[rabbetHalf] - 1) && !(stepFits && ed.pocket >= height[rabbetHalf] - under[rabbetHalf] - rabbetDepth - 1), 'Inside Rim too deep for the inside');
@@ -3625,7 +3629,7 @@ function boxPlan(input) {
     // A ring's middle is cut out: only round it (its wall and out).
     if (faces[name] > 1e-9) cuts.push(ring ? { op: 'ring', tIn: ringIn, tOut: waste, dx: 0, dy: 0, z0: 0, depth: faces[name], what: 'faced down to the ' + name + ' height' }
       : { op: 'pocket', t: waste, dx: 0, dy: 0, z0: 0, depth: faces[name], what: 'faced down to the ' + name + ' height' });
-    if (name === rabbetHalf && !noLip) openSteps.forEach(function(st, i) {
+    if (name === rabbetHalf && !noLip && !plug0) openSteps.forEach(function(st, i) {
       // A part slope's steps: no finishing lap (the lip's slope doesn't touch them), the floor skimmed under the last.
       var last = i === openSteps.length - 1;
       if (i === 0 && ring) cuts.push({ op: 'ring', tIn: ringIn, tOut: st.t, finishOut: fin, dx: 0, dy: 0, z0: z0 - st.d0, depth: st.d1 - st.d0, floor: last ? fin : 0,
@@ -3644,7 +3648,7 @@ function boxPlan(input) {
     var inDepth = height[name] - under[name], flat = flush && name === rabbetHalf;
     // Under the opening widened for the lip, the inside starts at its
     // (rough) floor: above it, the opening's pocket has cleared it already.
-    var st0 = openSteps[0], pre = name === rabbetHalf && !flat && !ring ? st0.d1 - (openSteps.length === 1 && fin > 0 && st0.d1 > fin + 1e-9 ? fin : 0) : 0;
+    var st0 = openSteps[0], pre = name === rabbetHalf && !flat && !ring && !plug0 ? st0.d1 - (openSteps.length === 1 && fin > 0 && st0.d1 > fin + 1e-9 ? fin : 0) : 0;
     if (!ring && !(flat && openSteps.length === 1) && !(plugLid && name === 'lid')) {
       if (comp && name === 'base') {
         // Each compartment: its floor short of the corners for the last
@@ -3763,7 +3767,7 @@ function boxPlan(input) {
   var one = halves[0] || { name: 'base', at: base };
   var plan = {
     o: o, problems: problems, notes: notes, shape: S, mirror: mirror, halfX: halfX, halfY: halfY, ext: ext, margin: m,
-    tInside: tInside, tRabbet: tRabbet, tLip: tLip, tOpen: tOpen, slope: slope ? slant : 0, slopeUp: slope ? slopeUp : 0, slopeD: slopeD, openSteps: openSteps, rabbetDepth: rabbetDepth, lipUp: lipUp, noLip: noLip, lidHeight: lidH, baseHeight: baseH, face: face, faces: faces,
+    tInside: tInside, tRabbet: tRabbet, tLip: tLip, tOpen: tOpen, slope: slope ? slant : 0, slopeUp: slope ? slopeUp : 0, slopeD: slopeD, openSteps: openSteps, rabbetDepth: rabbetDepth, lipUp: lipUp, noLip: noLip, plug0: plug0, lidHeight: lidH, baseHeight: baseH, face: face, faces: faces,
     tray: tr ? { depth: tr.depth, rim: trayRim, pin: trayPin, wood: trayWood, at: trayAt, pins: pins, line: pinLine, along: o.layout === 'y' ? 'y' : 'x' } : null,
     halves: halves, compartments: comp, magnetAt: magnetAt, magnets: magnetCuts, detail: detailCuts, notch: notchCut, notches: notchCuts, edges: edgeAt, corners: cornerAt, boards: B, originSay: originSay,
     // The stock needed: its size and front-left corner.
@@ -4785,7 +4789,7 @@ function boxProgram(plan, f, only) {
     comment('Box ' + (i + 1) + ': ' + boxSize(p, mm3, unit) + ', ' + n3(p.closedHeight) + unit + ' closed, ' + n3(p.insideHeight) + unit + ' inside');
   });
   var inset = plan.bottom && plan.bottom.style === 'inset', plugLid = plan.lidStyle === 'plug';
-  comment('Wall ' + mm3(o.wall) + ', ' + (inset ? 'an inset floor' : plan.bottom ? 'a floor glued on' : 'floor ' + mm3(o.floor)) + ', ' + (drop ? 'a drop-in lid' : plugLid ? 'a solid lid' : 'top ' + mm3(o.top)) + unit);
+  comment('Wall ' + mm3(o.wall) + unit + ', ' + (inset ? 'an inset floor' : plan.bottom ? 'a floor glued on' : 'floor ' + mm3(o.floor) + unit) + ', ' + (drop ? 'a drop-in lid' : plugLid ? 'a solid lid' : 'top ' + mm3(o.top) + unit));
   if (inset) {
     comment('Inset floor: a panel ' + mm3(plan.bottom.height) + unit + ' thick, glued into a rabbet');
     comment(mm3(plan.bottom.rabbet.width) + unit + ' wide, ' + mm3(plan.bottom.rabbet.depth) + unit + ' deep round the ring: turn the ring over,');
@@ -4795,7 +4799,9 @@ function boxProgram(plan, f, only) {
   if (drop) {
     comment('Drop-in lid: a panel ' + mm3(plan.drop.height) + unit + ' thick from the Floor Board, in a');
     comment('rabbet ' + mm3(plan.rabbetDepth) + unit + ' deep round the ring\'s top, flush, ' + mm3(o.clearance) + unit + ' clearance');
-  } else comment('Lip on the ' + o.lipOn + ': ' + mm3(plan.lipUp) + ' high, ' + mm3(o.lipWidth) + (plan.slope ? ' wide at its foot, its side sloped, ' : ' wide, ') + mm3(o.clearance) + unit + ' clearance');
+  } else if (plan.noLip) comment('No lip: the halves meet flat, the lid set on');
+  else if (plan.plug0) comment('Lid: a plug ' + mm3(plan.lipUp) + unit + ' high, the inside ' + mm3(o.clearance) + unit + ' smaller all round');
+  else comment('Lip on the ' + o.lipOn + ': ' + mm3(plan.lipUp) + ' high, ' + mm3(o.lipWidth) + (plan.slope ? ' wide at its foot, its side sloped, ' : ' wide, ') + mm3(o.clearance) + unit + ' clearance');
   if (!plan.set) ['base', 'lid'].forEach(function(h) {
     if (plan.faces && plan.faces[h] > 0 && plan.halves.some(function(x) { return x.name === h; })) comment(cap(h) + ' ' + n3(h === 'lid' ? plan.lidHeight : plan.baseHeight) + unit + ' high: its area faced down ' + n3(plan.faces[h]) + unit + ' first');
   });
@@ -5993,7 +5999,8 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-lip-h', 'cb-lid-h'].forEach(function (id) { $(id).closest('.cb-field').hidden = v.lidStyle === 'drop'; });
     if (!state.fitHint) state.fitHint = $('cb-fit-hint').textContent;
     $('cb-fit-hint').textContent = v.lidStyle === 'drop' ? 'Drop-In: the lid is a flat panel from the Floor Board, cut with Floor Only, sitting flush in a rabbet round the ring\u2019s top as deep as the board. Lip Thickness is how far it laps onto the ledge; the Clearance is the gap round it.'
-      : !(v.lipHeight > 0) ? 'Lip Height 0: no lip. The halves meet flat and the lid is set on (magnets hold it, if you add them); Lip Thickness and Clearance aren\u2019t used.' : state.fitHint;
+      : !(v.lipHeight > 0) ? 'Lip Height 0: no lip. The halves meet flat and the lid is set on (magnets hold it, if you add them); Lip Thickness and Clearance aren\u2019t used.'
+      : v.lidStyle === 'plug' && v.lipWidth === 0 ? 'Solid lid, Lip Thickness 0: the lid\u2019s plug is the base\u2019s inside, the Clearance smaller all round, and the base\u2019s walls go straight down (no widened opening).' : state.fitHint;
     var inset = v.bottomStyle === 'inset';
     // An inset floor's panel needs its own board's thickness.
     $('cb-bot-t').placeholder = inset ? 'the panel' : '= stock';
