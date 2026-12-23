@@ -540,6 +540,24 @@ test('pocket edges: the lip\'s inner edge and the step\'s, on either half', () =
   }
 });
 
+test('the step\'s inner edge: a V-bit too wide for the step at its axis goes further out over the inside, its cone clear of the opening\'s wall', () => {
+  // A 3" round box with a solid lid (as on the shop's machine): a 1/4" 60°
+  // V-bit, its full width more than the 3.4 mm step.
+  const kh = { shape: 'circle', diameter: 76.2, stock: 44.653, wall: 12.7, floor: 12.7, lidHeight: 6.35, lipOn: 'lid', lipHeight: 6, lipWidth: 3, clearance: 0.4, lidStyle: 'plug',
+    bit: 12.7, gap: 1, margin: 1, cut: 'base', tabs: { count: 3, width: 9.5, height: 2 }, finish: 0.25, edges: { bit: 'v', angle: 60, diameter: 6.35, vtip: 0.3, outside: 1, inside: 1, pocket: 1 } };
+  for (const input of [kh, { ...kh, edges: { ...kh.edges, diameter: 9.525 } }, { ...kh, bit: 6.35, cut: 'both', gap: 15, edges: { ...kh.edges, angle: 90, diameter: 9.525, pocket: 0.5 } }, { lipOn: 'base', wall: 12, lipWidth: 3, lidHeight: 15, edges: { bit: 'v', angle: 60, diameter: 9.525, vtip: 0.3, outside: 0, inside: 0.5, pocket: 0.8 } }]) {
+    const plan = boxPlan(input), ed = plan.o.edges, tan = Math.tan(ed.angle * Math.PI / 360);
+    assert.deepEqual(plan.problems, [], JSON.stringify(input));
+    assert.ok(!plan.notes.some((n) => /step's inner edge/.test(n)), plan.notes.join(' '));
+    const E = plan.edges[plan.o.lipOn === 'lid' ? 'base' : 'lid'], step = E.find((e) => /step/.test(e.what)), open = E.find((e) => /opening edge/.test(e.what)) || { at: plan.o.lipOn === 'lid' ? -(plan.o.wall - plan.o.lipWidth - plan.o.clearance) : 0 };
+    assert.ok(step, JSON.stringify(E.map((e) => e.what)));
+    // Up at the opening's top, the cone's widest: how far past the edge it reaches.
+    const reach = Math.min(ed.vtip / 2 + (plan.rabbetDepth + step.depth) * tan, ed.diameter / 2) - (step.at - step.t);
+    assert.ok(reach <= open.at - step.at - 0.3 + 1e-6, 'cone reaches ' + reach.toFixed(3) + ' of the ' + (open.at - step.at).toFixed(3) + ' mm step');
+    checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
+  }
+});
+
 test('edges that don\'t fit say why', () => {
   const said = (o, re) => assert.ok(boxPlan(o).problems.some((p) => re.test(p)), JSON.stringify(o) + ' ' + boxPlan(o).problems);
   const V = { bit: 'v', angle: 90, diameter: 12.7 };

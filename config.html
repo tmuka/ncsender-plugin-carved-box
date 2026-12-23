@@ -3074,7 +3074,9 @@ function boxPlan(input) {
     // A ring's middle (a glued-on floor's), held by tabs in the slot cut
     // round it, stands at the stock top: an inside edge's bit stays out of it.
     var ringIn = function(h, t, u) { return bot && h === 'base' && u < 0; };
-    var shiftFor = function(h, t, u, z0, d, what) {
+    // sMin: at least this far out (the step's inner edge: so the cone's
+    // far side stays off the opening's wall above it); else none.
+    var shiftFor = function(h, t, u, z0, d, what, sMin) {
       // A heart's or drawing's corners, an oval's tight ends: the box bit
       // leaves them rounder than the loops the edge follows, and a cone
       // further out would cut into what it leaves. A ring's inside: the
@@ -3082,6 +3084,9 @@ function boxPlan(input) {
       if (!vbit || /slope/.test(what) || (S.kind === 'outline' && !oval) || ringIn(h, t, u)) return 0;
       if (u < 0 && oval && S.cr + t < rb - 1e-9) return 0;
       var w = width(d), s = ed.diameter / 4 - tip / 2 - w, top = -faces[h];
+      // (Out past the cone's middle if need be, as long as the edge is
+      // still on the cone.)
+      if (sMin > 0) s = Math.min(Math.max(s, sMin), ed.diameter / 2 - tip / 2 - w);
       // The tip m above what's below it; the bit's far side within r of
       // the edge at zTop (at the edge's top, unless what's higher is nearer).
       var over = function(floorZ, m) { s = Math.min(s, (z0 - d - floorZ - m) * tan); };
@@ -3105,6 +3110,10 @@ function boxPlan(input) {
       else {
         over(top - (height[h] - under[h]) + (o.corners ? o.corners.radius : 0), 0.5);
         fit(2 * (deep + tInside) - 1, z0);
+        // Compartments' dividers (the base's) meet the wall: the tip no
+        // lower than their top (full height: the chamfer's foot).
+        var cpo = o.compartments;
+        if (h === 'base' && cpo) over(top - (cpo.height > 0 ? height.base - under.base - cpo.height : (rabbetHalf === 'base' ? rabbetDepth : 0) + (ed.pocket > 0 ? ed.pocket : 0)), 0);
       }
       // Inside, round corners at least the box bit's: the bit's axis still
       // goes round them.
@@ -3112,7 +3121,7 @@ function boxPlan(input) {
       return s > 0.05 ? Math.floor(s * 100) / 100 : 0;
     };
     var insetSaid = false;
-    var add = function(h, t, u, z0, d, what) {
+    var add = function(h, t, u, z0, d, what, sMin) {
       if (!(d > 0)) return;
       // An inset floor's ring: its top is the board's underside as it's cut.
       if (inset && h === 'base') {
@@ -3130,7 +3139,7 @@ function boxPlan(input) {
       }
       // air: how far it goes down before it touches (to the program's
       // 0.001 mm, the shift from it).
-      var air = Math.floor(shiftFor(h, t, u, z0, d, what) / tan * 1000) / 1000, s = air * tan;
+      var air = Math.floor(shiftFor(h, t, u, z0, d, what, sMin) / tan * 1000) / 1000, s = air * tan;
       edgeAt[h].push({ op: 'edge', shape: u < 0 ? shapeFor(h, t) : SH[h], t: t + u * (tip / 2 + s), u: u, at: t, z0: z0, depth: d + air, air: air, chamfer: d, width: width(d), what: what });
     };
     var tops = { base: -faces.base, lid: -faces.lid };
@@ -3148,9 +3157,21 @@ function boxPlan(input) {
     // at the step, the widened opening's wall above it (a sloped one
     // leans away as the V-bit's cone does). Where the bit would reach that
     // wall, or the step's too narrow, it's left: a note says so.
-    var stepW = tOpen - tInside, upStep = rabbetDepth + ed.pocket;
-    var stepFits = !flush && ePk <= stepW - 0.3 && (vbit ? (slope && !part ? ePk : Math.min(upStep * tan, ed.diameter / 2) - slopeD * tan) : R) <= stepW - 0.3;
-    if (stepFits) add(rabbetHalf, tInside, -1, tops[rabbetHalf] - rabbetDepth, ed.pocket, 'step\'s inner edge');
+    // A V-bit's axis is out over the inside, tip / 2 + s from the edge: up
+    // the wall its cone reaches upStep * tan past the edge, or its full
+    // width, D / 2 - tip / 2 - s. Where that's too far, the axis goes
+    // further out (the tip deeper, the chamfer the same), as far as the
+    // edge stays on the cone and the inside has room.
+    var stepW = tOpen - tInside, upStep = rabbetDepth + ed.pocket, stepLim = stepW - 0.3, stepS = 0, stepZ = tops[rabbetHalf] - rabbetDepth;
+    var stepFits = !flush && ePk <= stepLim;
+    if (stepFits && vbit && !(slope && !part) && upStep * tan - slopeD * tan > stepLim + 1e-9) {
+      // (Up to the next 0.01, a hair more for the tip's 0.001 steps, and no
+      // less than the smallest shift the bit takes: the 0.3 kept.)
+      stepS = Math.max(0, ed.diameter / 2 - tip / 2 - slopeD * tan - stepLim);
+      if (stepS > 0) stepS = Math.max(0.06, Math.ceil((stepS + 0.002 * tan) * 100 - 1e-9) / 100);
+      stepFits = stepS === 0 || shiftFor(rabbetHalf, tInside, -1, stepZ, ed.pocket, 'step\'s inner edge', stepS) >= stepS - 1e-9;
+    } else if (stepFits && !vbit) stepFits = R <= stepLim;
+    if (stepFits) add(rabbetHalf, tInside, -1, stepZ, ed.pocket, 'step\'s inner edge', stepS);
     else if (ed.pocket > 0 && !flush && !inset) notes.push('Inside Rim: the step\'s inner edge in the ' + rabbetHalf + ' is left as it is, as the edge bit would cut the opening\'s wall above it. A narrower V-bit, a wider Lip Thickness or a lower Lip Height lets it be cut.');
     // What each edge leaves: the rim between the outline and the widened
     // opening, the shoulder outside the lip, the lip itself.
