@@ -5551,7 +5551,11 @@ if (typeof module !== 'undefined' && module.exports) {
     lift = 0;
     var plan = P0, o = P0.o, R = R0;
     function boxSection(plan) {
-    var o = plan.o, T = plan.baseHeight, LH = plan.lidHeight, R = loopPoint(shapeLoop(plan.shape, 0), 0).x, Ri = R + plan.tInside, c = Math.max(o.clearance, 0.4);
+    var o = plan.o, T = plan.baseHeight, LH = plan.lidHeight, R = loopPoint(shapeLoop(plan.shape, 0), 0).x, Ri = R + plan.tInside, c = o.clearance > 0 ? Math.max(o.clearance, 0.4) : 0;
+    // (The Clearance drawn at least 0.4, to be seen; none when it's 0. A
+    // solid lid with Lip Thickness 0: the plug that much in from the
+    // inside, the base's wall straight.)
+    var lipW = plan.plug0 ? -c : o.lipWidth;
     var lipBase = o.lipOn !== 'lid';
     // A glued-on floor: the ring and the lid drawn up on it by where the
     // ring sits (b0), the ring with no floor of its own.
@@ -5614,27 +5618,27 @@ if (typeof module !== 'undefined' && module.exports) {
       // A part slope: the lip straight up to (up - su), the opening straight
       // down as far, each sloped beyond.
       var su = sl > 0 ? plan.slopeUp : 0, st = up - su;
-      var lipUpTo = sl > 0 ? Math.min(up, st + o.lipWidth / sl) : up, lipTopX = Ri + o.lipWidth - (lipUpTo - st) * sl;
+      var lipUpTo = sl > 0 ? Math.min(up, st + lipW / sl) : up, lipTopX = Ri + lipW - (lipUpTo - st) * sl;
       // (The drawn clearance no deeper than the inside: a flat one stays flat.)
       var openTo = function (rab) { return sl > 0 ? Math.min(up + c, st + (rab - Ri) / sl) : up + c; };
       var bendL = st > 1e-6 && sl > 0, bendO = st > 1e-6 && sl > 0;
       if (lipBase) {
-        out += poly(foot(side, [[f(Ri), o.floor, flB], [f(Ri), shoulder + lipUpTo, lipUpTo < up ? null : eLipIn], [f(lipTopX), shoulder + lipUpTo, eLipOut]].concat(bendL ? [[f(Ri + o.lipWidth), shoulder + st]] : []).concat([[f(Ri + o.lipWidth), shoulder], [f(R), shoulder, eSeamL], [f(R), 0], [0, 0], [0, o.floor]])), 'cb-wood');
+        out += poly(foot(side, [[f(Ri), o.floor, flB], [f(Ri), shoulder + lipUpTo, lipUpTo < up ? null : eLipIn], [f(lipTopX), shoulder + lipUpTo, eLipOut]].concat(bendL ? [[f(Ri + lipW), shoulder + st]] : []).concat([[f(Ri + lipW), shoulder], [f(R), shoulder, eSeamL], [f(R), 0], [0, 0], [0, o.floor]])), 'cb-wood');
         // The lid, upside down on the shoulder: its rabbet round the lip.
-        var top = lidRim + LH, rab = Ri + o.lipWidth + c, oD = Math.min(openTo(rab), LH - o.top);
+        var top = lidRim + LH, rab = Ri + lipW + c, oD = Math.min(openTo(rab), LH - o.top);
         out += poly([[f(Ri), top - o.top, fl && cove(top - o.top - (lidRim + oD))], [f(Ri), lidRim + oD, oD < up + c ? null : eStep], [f(rab - (oD - st) * sl), lidRim + oD]].concat(bendO ? [[f(rab), lidRim + st]] : []).concat([[f(rab), lidRim, eOpen], [f(R), lidRim, eSeamR]].concat(lidTop(f, top)).concat([[0, top - o.top]])), 'cb-wood-dark');
       } else {
         // Lip on the lid: the base's opening is widened; the lid's lip hangs down into it.
-        var dropL = plan.lidStyle === 'drop', rabB = Ri + o.lipWidth + c, rimB = T, oB = dropL ? plan.rabbetDepth : Math.min(openTo(rabB), T - (bt ? bt.height - bt.up : o.floor));
+        var dropL = plan.lidStyle === 'drop', rabB = Ri + lipW + c, rimB = T, oB = dropL ? plan.rabbetDepth : Math.min(openTo(rabB), T - (bt ? bt.height - bt.up : o.floor));
         // An inset floor's ring: its inside the opening all the way down,
         // the rabbet round its foot (cut with the ring upside down).
         if (ins) out += poly([[f(R + bt.rabbet.tIn), bt.rabbet.depth], [f(R + bt.rabbet.tIn), T], [f(R), T], [f(R), 0], [f(R + bt.rabbet.tOut), 0], [f(R + bt.rabbet.tOut), bt.rabbet.depth]], 'cb-wood');
         else out += poly(foot(side, [[f(Ri), o.floor, flB && cove(T - oB - o.floor)], [f(Ri), T - oB, oB < up + c ? null : eStep], [f(rabB - (oB - st) * sl), T - oB]].concat(bendO ? [[f(rabB), T - st]] : []).concat([[f(rabB), T, eOpen], [f(R), T, eSeamR], [f(R), 0], [0, 0], [0, o.floor]])), 'cb-wood');
         var top2 = T + LH - up;
         // A drop-in lid: a panel flush in the rabbet. A solid lid: solid, its lip a plug under the top.
-        if (dropL) out += poly([[0, rimB - up], [f(Ri + o.lipWidth), rimB - up], [f(Ri + o.lipWidth), rimB], [0, rimB]], 'cb-wood-dark');
+        if (dropL) out += poly([[0, rimB - up], [f(Ri + lipW), rimB - up], [f(Ri + lipW), rimB], [0, rimB]], 'cb-wood-dark');
         else out += poly((plugL ? [[0, rimB - lipUpTo], [f(lipTopX), rimB - lipUpTo, eLipOut]] : [[f(Ri), top2 - o.top, fl], [f(Ri), rimB - lipUpTo, lipUpTo < up ? null : eLipIn], [f(lipTopX), rimB - lipUpTo, eLipOut]])
-          .concat(bendL ? [[f(Ri + o.lipWidth), rimB - st]] : []).concat([[f(Ri + o.lipWidth), rimB], [f(R), rimB, eSeamL]]).concat(lidTop(f, top2)).concat(plugL ? [] : [[0, top2 - o.top]]), 'cb-wood-dark');
+          .concat(bendL ? [[f(Ri + lipW), rimB - st]] : []).concat([[f(Ri + lipW), rimB], [f(R), rimB, eSeamL]]).concat(lidTop(f, top2)).concat(plugL ? [] : [[0, top2 - o.top]]), 'cb-wood-dark');
       }
       // The bottom: the step round its edge, the plug up inside the ring.
       // An inset floor's panel, up in the rabbet by its Recess.
