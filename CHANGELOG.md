@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0: Roughing Bit, no lip
 
 - **Roughing Bit:** with a tool changer, a bigger end mill or bowl bit from the Tool Library can clear the insides, the lip's opening and its shoulder first, leaving 0.3 mm (or the Finish Allowance) and the corners it can't reach. The program then changes to the box's bit, which cuts only round the walls, the floors, the laps, the lip and the outline. A 250 x 180 mm box 32 mm deep with a 1/8" box bit went from about 24 hours to about 6 with a 1/2" roughing bit. Its depth a pass stays within its flute length (6.35 mm when the Tool Library doesn't give one); a bowl bit's stepover is kept to what leaves the floor level for the box's bit.
 - **Solid lid, Lip Thickness 0:** the lid's plug is the size of the base's inside, the Clearance smaller all round. The base's walls go straight down with no widened opening, and the Lead-In chamfers the base's inside edge. It used to say "Lip Thickness must be more than 0". A carved lid's lip still needs a thickness.
