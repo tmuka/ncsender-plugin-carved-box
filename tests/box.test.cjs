@@ -558,6 +558,55 @@ test('the step\'s inner edge: a V-bit too wide for the step at its axis goes fur
   }
 });
 
+test('Lip Height 0: no lip, the halves meet flat, the lid set on', () => {
+  const base = { lipHeight: 0, wall: 9, stock: 40, lidHeight: 12, bit: 3.175, gap: 15 };
+  const V = { bit: 'v', angle: 60, diameter: 6.35, vtip: 0.3, outside: 1, inside: 1, pocket: 1 };
+  for (const extra of [{}, { lipOn: 'lid' }, { lipOn: 'lid', lidStyle: 'plug' }, { shape: 'rect', length: 120, width: 80, cornerRadius: 4 },
+    { shape: 'heart', length: 120, width: 115, cornerRadius: 10 }, { magnets: { count: 4, diameter: 5, depth: 3 }, notch: { width: 14, depth: 5 } },
+    { edges: V, magnets: { count: 4, diameter: 5, depth: 3 } }, { lipOn: 'lid', edges: V }, { compartments: { layout: 'grid', rows: 1, cols: 2, thickness: 6 } },
+    { corners: { diameter: 6.35, radius: 3.175 }, finish: 0.3 }]) {
+    const input = { ...base, ...extra }, { plan } = check(input);
+    assert.equal(plan.lipUp, 0);
+    for (const h of plan.halves) assert.ok(!h.cuts.some((c) => /lip/.test(c.what) || !(c.depth > 0)), JSON.stringify(h.cuts.map((c) => c.what + ' ' + c.depth)));
+    // Closed: the two halves' heights, nothing overlapping.
+    assert.ok(Math.abs(plan.closedHeight - (plan.halves.find((h) => h.name === 'base').height + plan.halves.find((h) => h.name === 'lid').height)) < 1e-6, plan.closedHeight);
+    if (extra.edges) {
+      for (const h of ['base', 'lid']) assert.deepEqual(plan.edges[h].map((e) => e.what).sort(), extra.lidStyle === 'plug' && h === 'lid' ? ['outside seam edge'] : ['inside edge', 'outside seam edge']);
+      checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
+    }
+  }
+  // A faced half's waste is cleared as far as the seam's bit reaches (and the Gap must allow it).
+  const wide = { ...base, baseHeight: 30, lidHeight: 12, edges: { bit: 'v', angle: 90, diameter: 12.7, vtip: 0.2, outside: 1 } };
+  assert.ok(boxPlan({ ...wide, gap: 8 }).problems.some((p) => /reaches too far for the Gap/.test(p)));
+  const wp = boxPlan({ ...wide, gap: 20 }), face = wp.halves.find((h) => h.name === 'lid').cuts.find((c) => /faced down/.test(c.what));
+  assert.ok(face.t > 6, 'faced waste cleared to ' + face.t);
+  check({ ...wide, gap: 20 });
+  assert.ok(boxPlan({ ...base, edges: { ...V, slope: true } }).problems.some((p) => /Sloped Lip needs a Lip Height/.test(p)));
+  assert.ok(boxPlan({ ...base, lipHeight: -1 }).problems.some((p) => /negative/.test(p)));
+});
+
+test('a solid lid with Lip Thickness 0: the plug the Clearance smaller than the inside, no widened opening', () => {
+  const V = { bit: 'v', angle: 60, diameter: 6.35, vtip: 0.3, outside: 1, inside: 1, pocket: 1 };
+  for (const extra of [{}, { edges: V, magnets: { count: 3, diameter: 5, depth: 3 } }, { shape: 'rect', length: 120, width: 80, cornerRadius: 16 }]) {
+    const input = { lipOn: 'lid', lidStyle: 'plug', lipHeight: 6, lipWidth: 0, clearance: 0.4, wall: 12.7, stock: 44, lidHeight: 6.35, bit: 3.175, gap: 15, ...extra };
+    const { plan } = check(input);
+    assert.ok(Math.abs(plan.tRabbet - plan.tInside) < 1e-9 && Math.abs(plan.tLip - (plan.tInside - 0.4)) < 1e-9, plan.tLip);
+    const base = plan.halves.find((h) => h.name === 'base');
+    assert.ok(!base.cuts.some((c) => /opening widened/.test(c.what)), base.cuts.map((c) => c.what).join(', '));
+    assert.ok(Math.abs(base.cuts.find((c) => c.what === 'inside').z0) < 1e-9);
+    if (extra.edges) {
+      assert.ok(!plan.notes.some((n) => /Inside Rim/.test(n)), plan.notes.join(' '));
+      checkEdges(plan, boxProgram(plan, Object.assign({}, FEEDS, { edges: { toolNumber: 3, feed: 1000, plunge: 300, rpm: 16000, doc: 2 } }), 'edges').gcode);
+    }
+  }
+  // Its corners: at least the Wall and half the bit (fixed by the fit option), and no Test Fit's lip to fail.
+  const sq = { lipOn: 'lid', lidStyle: 'plug', lipHeight: 5, lipWidth: 0, clearance: 0.3, wall: 9, stock: 40, shape: 'rect', length: 100, width: 70, cornerRadius: 2, bit: 3.175 };
+  assert.ok(boxPlan(sq).problems.some((p) => /at least Wall \+ half the bit/.test(p)), boxPlan(sq).problems.join(' '));
+  assert.deepEqual(boxPlan({ ...sq, cornerRadius: 9 + 3.175 / 2 }).problems, []);
+  // A carved lid's lip still needs a thickness.
+  assert.ok(boxPlan({ lipOn: 'lid', lipWidth: 0 }).problems.some((p) => /Lip Thickness must be more than 0/.test(p)));
+});
+
 test('edges that don\'t fit say why', () => {
   const said = (o, re) => assert.ok(boxPlan(o).problems.some((p) => re.test(p)), JSON.stringify(o) + ' ' + boxPlan(o).problems);
   const V = { bit: 'v', angle: 90, diameter: 12.7 };
