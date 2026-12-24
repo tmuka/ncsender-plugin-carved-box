@@ -2219,3 +2219,14 @@ test('ring slots and stud holes, review fixes: the Inside Rim over a bed, fills 
   const one = boxPlan(Object.assign({}, rect, { bit: 6.35, gap: 20, compartments: { rows: 3, cols: 4, thickness: 6.35, fills: Array(12).fill('both'), jewel: { bit: 1.5875, holeDiameter: 2 } } }));
   assert.ok(one.notes.some((n) => /room only for ring slots, not both/.test(n)), one.notes.join('|'));
 });
+
+test('Auto Sizes: a finger notch wider than the bit (a 1/2" bit in a small box), the wall wider if it must be', () => {
+  for (const imperial of [false, true]) for (const lipOn of ['base', 'lid']) for (const [shape, extra] of [['circle', { diameter: 50.8 }], ['circle', { diameter: 76.2 }], ['rect', { length: 152.4, width: 101.6, cornerRadius: 12.7 }]]) {
+    const o = { shape, ...extra, stock: 19.05, bit: 12.7, lipOn, notch: { width: 10, depth: 4, count: 1, angle: 0 } };
+    const a = autoSizes(o, 'hardwood', imperial);
+    assert.ok(a.notch.width > 12.7 + 0.2, shape + ' notch ' + a.notch.width);
+    assert.deepEqual(boxPlan({ ...o, ...a }).problems, [], shape + ' ' + lipOn);
+  }
+  // A notch already wider than the bit stays as it was.
+  assert.equal(autoSizes({ shape: 'circle', diameter: 50.8, stock: 19.05, bit: 6.35, notch: { width: 10, depth: 4, count: 1, angle: 0 } }, 'hardwood', false).notch.width, 10);
+});
