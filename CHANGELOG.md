@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Lid Stock in place of Lid Height: how thick the lid's board is; a lip or a solid lid's plug standing up from the lid comes out of it. Cut Base Only, then Lid Only, for a lid on a thicker or thinner board (it replaces the Lid Board field); cut both from one board, the lid's area is faced down to it. Older saved settings open with the same lid.
+
 ## 0.10.0: Roughing Bit, no lip
 
 - **Roughing Bit:** with a tool changer, a bigger end mill or bowl bit from the Tool Library can clear the insides, the lip's opening and its shoulder first, leaving 0.3 mm (or the Finish Allowance) and the corners it can't reach. The program then changes to the box's bit, which cuts only round the walls, the floors, the laps, the lip and the outline. A 250 x 180 mm box 32 mm deep with a 1/8" box bit went from about 24 hours to about 6 with a 1/2" roughing bit. Its depth a pass stays within its flute length (6.35 mm when the Tool Library doesn't give one); a bowl bit's stepover is kept to what leaves the floor level for the box's bit.

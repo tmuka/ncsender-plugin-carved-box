@@ -352,7 +352,7 @@
       <div class="cb-row">
         <div class="cb-field"><label for="cb-stock">Stock Thickness</label><input class="cb-input" id="cb-stock" data-unit="length" title="Measure your board: each half is its full thickness, unless its height is set lower."></div>
         <div class="cb-field"><label for="cb-height">Height</label><input class="cb-input" id="cb-height" data-unit="length" placeholder="full" title="The box closed: its outside, or (Measure: Inside) its inside, from the floor to the underside of the top. Empty: as high as the boards allow, no wood wasted. Lower: the base's area is faced down first; its outline still goes through the stock."></div>
-        <div class="cb-field"><label for="cb-lid-h">Lid Height</label><input class="cb-input" id="cb-lid-h" data-unit="length" placeholder="full" title="The lid's share of the Height: its outside, from the top of the box to the seam where the halves meet. The base is the rest (a lip stands above the seam, from its half's board). Empty: as high as the board allows, no wood wasted. Lower: the lid's area is faced down first."></div>
+        <div class="cb-field"><label for="cb-lid-h">Lid Stock</label><input class="cb-input" id="cb-lid-h" data-unit="length" placeholder="= stock" title="How thick the lid's board is, from the top of the box down: a lip or plug standing up from the lid comes out of it, the lid's outside to the seam the rest. Empty: as thick as the Stock Thickness. Thicker or thinner: Cut Base Only, then Lid Only, on its own board. Cut Both, Side by Side: the lid's area is faced down to it (it can't be thicker than the stock)."></div>
       </div>
       <div class="cb-row">
         <div class="cb-field"><label for="cb-wall">Wall Thickness</label><input class="cb-input" id="cb-wall" data-unit="length" title="How thick the side walls are, the lip included."></div>
@@ -428,7 +428,6 @@
         </div>
       </div>
       <div class="cb-row cb-row-2" id="cb-sep-fields">
-        <div class="cb-field"><label for="cb-lid-stock">Lid Board</label><input class="cb-input" id="cb-lid-stock" data-unit="length" placeholder="= stock" title="The lid's board's thickness: it can be thinner than the base's. Empty: as thick as the Stock Thickness."></div>
         <div class="cb-field"><label for="cb-grain">Grain Match</label><div class="cb-grain-row"><label class="cb-switch" title="The base and the lid from the two leaves of a resawn board, so the grain runs on across the seam."><input type="checkbox" id="cb-grain" aria-label="Grain match"><span></span></label><span class="cb-hint">Resawn leaves</span></div></div>
       </div>
       <p class="cb-hint" id="cb-stock-need"></p>
@@ -633,7 +632,7 @@
       <ol>
         <li>Not sure where to begin? <b>Guided Setup</b> in the <b>Start</b> card asks six questions about the box and your machine, sets it up so it fits together, and lists the programs to run and how to put it together.</li>
         <li>For a quick start, pick a <b>preset</b> in the <b>Start</b> card: it loads right away and sets the box's shape, size and options. <b>Save</b> your own settings there under a name, to load again later.</li>
-        <li>Measure your board and type its <b>Stock Thickness</b> (or tap <b>Stock</b> beside it, with Spoilboard Toolbox). The <b>Height</b> is the box closed, and the <b>Lid Height</b> its share, from the top to the seam where the halves meet; the base is the rest, and the lip stands above the seam, cut from the same board. Empty, each is as high as its board allows. Lower, a half's area is faced down first, and its outline still goes through the stock.</li>
+        <li>Measure your board and type its <b>Stock Thickness</b> (or tap <b>Stock</b> beside it, with Spoilboard Toolbox). The <b>Height</b> is the box closed; empty, as high as the boards allow. <b>Lid Stock</b> is how thick the lid's board is, from the top of the box down: a lip or a solid lid's plug standing up from the lid comes out of it. Empty, it's the Stock Thickness. A half lower than its board has its area faced down first, and its outline still goes through the stock.</li>
         <li><b>Measure</b>: <b>Outside</b>, the sizes and Height are the box's outside; <b>Inside</b>, what it holds. A round, rectangular or polygon box's sizes are then its inside (the outside is two walls more, and grows when Auto Sizes thickens the wall), and the Height its inside, from the floor to the underside of the top. An oval's, heart's or drawing's size stays its outside. Switching it shows the same box the other way.</li>
         <li>Pick the <b>Shape</b> and type its outside size.</li>
         <li>In <b>Tool &amp; Feeds</b>, pick the bit from the Tool Library and the <b>Material</b>. The feeds fill in for them.</li>
@@ -679,7 +678,7 @@
     </div>
     <div class="cb-card">
       <h3>The lid on its own board, and grain matching</h3>
-      <p>In <b>Layout</b>, <b>Cut</b> <b>Base Only</b> or <b>Lid Only</b> makes a program for one half on its own board; run the other with the other button. The lid's board can be thinner than the base's: type its <b>Lid Board</b> thickness. Each half is zeroed on top of its own board.</p>
+      <p>In <b>Layout</b>, <b>Cut</b> <b>Base Only</b> or <b>Lid Only</b> makes a program for one half on its own board; run the other with the other button. The lid's board can be thicker or thinner than the base's: type its <b>Lid Stock</b> thickness. Each half is zeroed on top of its own board.</p>
       <p><b>Grain Match</b> carves the base and the lid from the two leaves of a board you've resawn, so the grain runs on across the seam when the box is closed:</p>
       <ol>
         <li>Resaw a board into two leaves. Plane or sand the sawn faces flat; they become the faces where the halves meet.</li>
@@ -2840,8 +2839,8 @@ function boxPlan(input) {
   // (Given as the Height: the most it can be.)
   need(baseH <= T + 1e-9, o.height > 0 ? 'Height can\'t be more than ' + down2(T - baseH + B.baseOut + B.lidOut - (o.measure === 'inside' ? heightCaps(o) : 0)) + ' mm with this stock'
     : 'Base Height can\'t be more than ' + down2(T - baseH + B.baseOut) + ' mm with this stock');
-  need(!o.baseLow, 'Height too low for the Lid Height (' + down2(o.lidHeight) + ' mm): the base needs more than its ' + (bot ? 'Floor Board' : 'floor') + '; raise the Height or lower the Lid Height');
-  if (B.sep) need(B.lid > 0, 'Lid Board must be more than 0');
+  need(!o.baseLow, 'Height too low for the lid (' + down2(o.lidHeight) + ' mm to the seam): the base needs more than its ' + (bot ? 'Floor Board' : 'floor') + '; raise the Height or make the Lid Stock thinner');
+  if (B.sep) need(B.lid > 0, 'Lid Stock must be more than 0');
   need(o.bit >= 0.8, 'Bit Diameter must be at least 0.8 mm: check it\'s in the right units');
   need(w > 0, 'Wall must be more than 0');
   if (!bot) need(o.floor > 0 && o.floor < baseH, 'Base Floor must be between 0 and the stock thickness');
@@ -3246,7 +3245,7 @@ function boxPlan(input) {
       // In the half without the lip, the wall between its floor and the
       // step the lip sits on.
       need(rc <= depth - 0.5, 'Corners: the radius is too big for the ' + h + '\'s inside: ' + (h === rabbetHalf ? 'the wall between its ' + (h === 'lid' ? 'top' : 'floor') + ' and the step the lip sits on is ' : 'its wall is ') +
-        +Math.max(0, depth).toFixed(2) + ' mm high, and the cove needs its radius + 0.5 mm. Make the Cove Radius smaller, ' + (h === 'lid' ? 'the Lid Top thinner or the Lid Height taller' : 'the Base Floor thinner') + (h === rabbetHalf ? ', or the Lip Height lower' : ''));
+        +Math.max(0, depth).toFixed(2) + ' mm high, and the cove needs its radius + 0.5 mm. Make the Cove Radius smaller, ' + (h === 'lid' ? 'the Lid Top thinner or the Lid Stock thicker' : 'the Base Floor thinner') + (h === rabbetHalf ? ', or the Lip Height lower' : ''));
       var floorZ = -faces[h] - (height[h] - under[h]);
       cornerAt[h].push({ op: 'corner', shape: cornered ? Object.assign({}, SH[h], { cr: Math.max(SH[h].cr, rb - tInside) }) : SH[h],
         t: tInside - cn.diameter / 2, z0: floorZ + rc, depth: rc, what: 'floor corners rounded' });
@@ -4982,7 +4981,7 @@ function guidedSettings(answers) {
   var said = [], inset = a.look === 'inset', glued = inset || a.look === 'plug';
   var v = {
     autoSizes: true, lipOwn: false, measure: 'outside', cut: 'both', grain: false, nestOn: false, tabsOn: true, trayOn: false,
-    height: null, lidHeight: null, shape: a.shape, lipOn: 'base', lidStyle: 'carved', slope: false, slopeHeight: null,
+    height: null, lidBoard: null, shape: a.shape, lipOn: 'base', lidStyle: 'carved', slope: false, slopeHeight: null,
     botOn: glued, bottomStyle: inset ? 'inset' : 'plug', bottomBoard: glued ? (a.bottomBoard > 0 ? a.bottomBoard : 6.35) : null,
     bottomStep: 2, bottomOversize: inset ? 0 : 1.5, bottomRabbet: 4, bottomRecess: 0.5,
     magOn: !!a.magnets, notchOn: !!a.notch, notchCount: a.shape === 'oval' ? 2 : 1, notchAngle: 0,
@@ -5102,9 +5101,9 @@ if (typeof module !== 'undefined' && module.exports) {
   var FIELDS = [
     ['cb-diameter', 'diameter', 'length', 80], ['cb-length', 'length', 'length', 120], ['cb-width', 'width', 'length', 80],
     ['cb-corner', 'cornerRadius', 'length', 10], ['cb-sides', 'sides', 'count', 6], ['cb-flats', 'flats', 'length', 80], ['cb-stock', 'stock', 'length', 19], ['cb-wall', 'wall', 'length', 6],
-    ['cb-floor', 'floor', 'length', 4], ['cb-top-t', 'top', 'length', 4], ['cb-height', 'height', 'length', null, true], ['cb-lid-h', 'lidHeight', 'length', null, true],
+    ['cb-floor', 'floor', 'length', 4], ['cb-top-t', 'top', 'length', 4], ['cb-height', 'height', 'length', null, true], ['cb-lid-h', 'lidBoard', 'length', null, true],
     ['cb-lip-h', 'lipHeight', 'length', 4], ['cb-lip-w', 'lipWidth', 'length', 3], ['cb-clear', 'clearance', 'length', 0.381],
-    ['cb-gap', 'gap', 'length', 12], ['cb-margin', 'margin', 'length', 5], ['cb-lid-stock', 'lidStock', 'length', null, true],
+    ['cb-gap', 'gap', 'length', 12], ['cb-margin', 'margin', 'length', 5],
     ['cb-nest-n', 'nestCount', 'count', 3], ['cb-nest-gap', 'nestGap', 'length', 1.5],
     ['cb-tab-n', 'tabCount', 'count', 4], ['cb-tab-w', 'tabWidth', 'length', 6], ['cb-tab-h', 'tabHeight', 'length', 1.5],
     ['cb-mag-n', 'magCount', 'count', 4], ['cb-mag-d', 'magDiameter', 'length', 5], ['cb-mag-depth', 'magDepth', 'length', 3.2],
@@ -5138,8 +5137,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-mag-n', function (a) { return a.magnets && a.magnets.count; }],
     ['cb-notch-w', function (a) { return a.notch && a.notch.width; }], ['cb-notch-d', function (a) { return a.notch && a.notch.depth; }],
     ['cb-eout', function (a) { return a.edges && a.edges.outside; }], ['cb-ein', function (a) { return a.edges && a.edges.inside; }],
-    ['cb-epk', function (a) { return a.edges && a.edges.pocket; }],
-    ['cb-lid-h', function (a) { return a.lidHeight; }]
+    ['cb-epk', function (a) { return a.edges && a.edges.pocket; }]
   ];
   // Auto Sizes off, an option just switched on that doesn't fit: only the
   // sizes it needs changed (fitOption), and said in the note.
@@ -5222,7 +5220,6 @@ if (typeof module !== 'undefined' && module.exports) {
     var unused = (shp === 'rect' || shp === 'heart' || shp === 'custom' ? ['cb-diameter', 'cb-sides', 'cb-flats'] : shp === 'oval' ? ['cb-diameter', 'cb-sides', 'cb-flats', 'cb-corner']
       : shp === 'poly' ? ['cb-diameter', 'cb-length', 'cb-width'] : ['cb-length', 'cb-width', 'cb-corner', 'cb-sides', 'cb-flats'])
       .concat(seg('cb-ebit') === 'round' ? ['cb-eangle', 'cb-ediam', 'cb-evtip'] : ['cb-erad', 'cb-etip'])
-      .concat(seg('cb-cut') === 'both' || seg('cb-cut') === 'bottom' || $('cb-nest-on').checked ? ['cb-lid-stock'] : [])
       .concat($('cb-bot-on').checked && !$('cb-nest-on').checked ? ['cb-floor'] : [])
       .concat(seg('cb-bot-style') === 'inset' ? ['cb-bot-step', 'cb-bot-over'] : ['cb-bot-rab', 'cb-bot-rec'])
       .concat(seg('cb-lid-style') === 'plug' ? ['cb-top-t'] : seg('cb-lid-style') === 'drop' ? ['cb-top-t', 'cb-lip-h', 'cb-lid-h'] : [])
@@ -5282,16 +5279,39 @@ if (typeof module !== 'undefined' && module.exports) {
   // The plan: one box (both halves, or one on its own board), or a
   // nested set (the whole set, or one of its boxes on a board as thick as
   // it needs).
-  // The lid's board: its own when the lid is cut on its own from one.
-  function lidBoard(v) { return !v.nestOn && (v.cut === 'base' || v.cut === 'lid') && v.lidStock > 0 ? v.lidStock : v.stock; }
-  // The Height and Lid Height as high as the boards allow (with the lip,
-  // a glued-on floor, and the Lid Height as typed); the Height as
-  // measured.
+  // The lid's board (Lid Stock): as typed, or the stock.
+  function lidBoard(v) { return v.lidBoard > 0 ? v.lidBoard : v.stock; }
+  // The boards as high as they go, for the lid's and the base's height.
+  function boardsAt(v, lid) {
+    return Object.assign({ stock: v.stock, cut: v.nestOn ? 'both' : v.cut, lipOn: v.lipOn, lipHeight: v.lipHeight, clearance: v.clearance, floor: v.floor, top: v.top,
+      bottom: v.botOn && !v.nestOn ? bottomOf(v) : null, lidStyle: v.lidStyle === 'plug' || v.lidStyle === 'drop' ? v.lidStyle : null, baseHeight: null, lidHeight: null, lidStock: null }, lid || {});
+  }
+  // How far a lip (or a solid lid's plug) stands up from the lid's board.
+  function lipOffLid(v) { var B = boardsOf(boardsAt(v)); return B.lidH - B.lidOut; }
+  // The Lid Stock as the plan takes it: cut on its own (Base Only, Lid
+  // Only), the lid's board; on one board with the base, the lid's height
+  // to the seam (the lip off it), its area faced down; as thick as the
+  // stock (or more, or no more than the lip: lidSay), as high as it goes.
+  function lidOf(v) {
+    var L = v.lidBoard > 0 ? v.lidBoard : null, cut = v.nestOn ? 'both' : v.cut;
+    if (!L || cut === 'bottom') return { lidHeight: null, lidStock: null };
+    if (cut === 'base' || cut === 'lid') return { lidHeight: null, lidStock: L };
+    var up = lipOffLid(v);
+    return L >= v.stock - 1e-9 || L <= up + 1e-9 ? { lidHeight: null, lidStock: null } : { lidHeight: L - up, lidStock: null };
+  }
+  function lidSay(v) {
+    var L = v.lidBoard > 0 ? v.lidBoard : null, cut = v.nestOn ? 'both' : v.cut;
+    if (!L || cut === 'bottom' || v.lidStyle === 'drop') return null;
+    if (cut !== 'base' && cut !== 'lid' && L > v.stock + 1e-9) return 'Lid Stock can\u2019t be thicker than the Stock Thickness with both halves on one board: Cut Base Only, then Lid Only, on its own board';
+    var up = lipOffLid(v);
+    if (L <= up + 1e-9) return 'Lid Stock must be more than the ' + (v.lidStyle === 'plug' ? 'plug' : 'lip') + ' standing up from it (' + fmt(up) + ' ' + unit() + ')';
+    return null;
+  }
+  // The Height as high as the boards allow (with the lip, a glued-on
+  // floor, and the Lid Stock), as measured; the Lid Stock's: the stock.
   function fullOut(v) {
-    var o = { stock: v.stock, lidStock: v.lidStock, cut: v.nestOn ? 'both' : v.cut, lipOn: v.lipOn, lipHeight: v.lipHeight, clearance: v.clearance, floor: v.floor, top: v.top,
-      bottom: v.botOn && !v.nestOn ? bottomOf(v) : null, lidStyle: v.lidStyle === 'plug' || v.lidStyle === 'drop' ? v.lidStyle : null, baseHeight: null, lidHeight: null };
-    var B = boardsOf(o), lid = v.lidHeight > 0 && state.lidOwn ? v.lidHeight : B.lidOut;
-    return { height: B.baseOut + lid - (v.measure === 'inside' ? heightCaps(o) : 0), lid: B.lidOut };
+    var o = boardsAt(v, lidOf(v)), B = boardsOf(o);
+    return { height: B.baseOut + B.lidOut - (v.measure === 'inside' ? heightCaps(o) : 0), lid: v.stock };
   }
   // A height not typed in (or typed as high as it goes) follows the boards.
   function followHeights() {
@@ -5311,6 +5331,11 @@ if (typeof module !== 'undefined' && module.exports) {
     if (v.lipWidth == null || isNaN(v.lipWidth) || Math.abs(v.lipWidth - lw) > 1e-6) show('cb-lip-w', lw, 'length');
   }
   function planOf(v) {
+    var said = lidSay(v), plan = planOf1(v);
+    if (said) plan.problems.unshift(said);
+    return plan;
+  }
+  function planOf1(v) {
     var input = inputOf(v);
     if (!v.nestOn) return boxPlan(input);
     var tune = state.autoSizes ? function (i) { return autoSizes(i, v.material, state.imperial); } : null;
@@ -5325,7 +5350,7 @@ if (typeof module !== 'undefined' && module.exports) {
   }
   function inputOf(v) {
     return outsideInput({
-      shape: v.shape, diameter: v.diameter, length: v.length, width: v.width, sides: v.sides, flats: v.flats, cornerRadius: v.cornerRadius, outline: v.outline, stock: v.stock, measure: v.measure, height: v.nestOn ? null : v.height, lidHeight: v.lidHeight, wall: v.wall, floor: v.floor, top: v.top,
+      shape: v.shape, diameter: v.diameter, length: v.length, width: v.width, sides: v.sides, flats: v.flats, cornerRadius: v.cornerRadius, outline: v.outline, stock: v.stock, measure: v.measure, height: v.nestOn ? null : v.height, lidHeight: lidOf(v).lidHeight, wall: v.wall, floor: v.floor, top: v.top,
       magnets: v.magOn ? { count: Math.round(v.magCount), diameter: v.magDiameter, depth: v.magDepth, bit: magnetsInBox(v) ? toolEntry(v.magTool).mm : null, drill: magnetsInBox(v) && toolEntry(v.magTool).type === 'drill' } : null,
       notch: v.notchOn ? { width: v.notchWidth, depth: v.notchDepth, count: v.notchCount, angle: v.notchAngle } : null,
       compartments: v.compOn && !v.nestOn ? { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), sections: Math.round(v.compSections), angle: v.compAngle, middle: v.compMiddle, thickness: v.compThick, height: v.compHeight, rowSizes: v.compRowSizes, colSizes: v.compColSizes, sizes: v.compSizes,
@@ -5336,7 +5361,7 @@ if (typeof module !== 'undefined' && module.exports) {
       edges: v.edgesOn ? { bit: v.edgeBit === 'round' ? 'round' : 'v', angle: v.edgeAngle, diameter: v.edgeDiameter, vtip: v.edgeVTip, radius: v.edgeRadius, tip: v.edgeTip, outside: v.edgeOut || 0, inside: v.edgeIn || 0, pocket: v.edgePocket || 0, slope: v.slope && v.edgeBit !== 'round', slopeHeight: v.slopeHeight || 0 } : null,
       corners: v.cornersOn ? { diameter: v.cornerDiameter, radius: v.cornerBitRadius } : null,
       finish: v.finishAllow, finishDir: v.finishDir,
-      cut: v.nestOn ? 'both' : v.cut, lidStock: v.lidStock, grain: (v.cut === 'base' || v.cut === 'lid') && v.grain,
+      cut: v.nestOn ? 'both' : v.cut, lidStock: lidOf(v).lidStock, grain: (v.cut === 'base' || v.cut === 'lid') && v.grain,
       bottom: v.botOn && !v.nestOn ? bottomOf(v) : null, lidStyle: v.lidStyle === 'plug' || v.lidStyle === 'drop' ? v.lidStyle : null,
       tray: v.trayOn && !v.nestOn ? { depth: v.trayDepth, rim: v.trayRim, pin: v.trayPin, rounded: v.trayRound, edge: v.trayEdge || 0 } : null
     });
@@ -6518,7 +6543,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // Everything the dialog keeps, as saved.
   function settingsNow() {
     var v = Object.assign({}, lastPlan ? lastPlan.v : collect().v, { feedsAuto: state.feedsAuto, autoSizes: state.autoSizes, cornerOwn: state.cornerOwn, lipOwn: !!state.lipOwn });
-    v.lidHeight = state.lidOwn ? v.lidHeight : null;
+    v.lidBoard = state.lidOwn ? v.lidBoard : null;
     v.height = state.heightOwn ? v.height : null;
     // Every length kept in mm (feeds in mm/min), shown in the machine's units.
     v.units = 'mm';
@@ -6528,7 +6553,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // ---------- Start: presets, and your own saved settings ----------
   // A preset sets the box and its options (Auto Sizes fills in the rest
   // for your stock, bit and material); saved settings bring back all.
-  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, compFills: [], compPick: 0, slotWidth: null, holeDiameter: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidHeight: null,
+  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, compFills: [], compPick: 0, slotWidth: null, holeDiameter: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidBoard: null,
     notchCount: 1, notchAngle: 0, slopeHeight: null, bottomBoard: null, bottomStep: null, bottomOversize: null, lidStyle: 'carved', bottomStyle: 'plug', bottomRabbet: null, bottomRecess: null };
   // Each shows off an option or two.
   var PRESETS = [
@@ -6576,7 +6601,7 @@ if (typeof module !== 'undefined' && module.exports) {
       // Corners never typed: the Corner Radius they had.
       if (k === 'cornerOwn' && sv[k] == null) return same(now[k], sv.cornerRadius) || now[k] == null;
       // A height saved as typed that now follows the boards: the same if it shows the same.
-      if ((k === 'height' || k === 'lidHeight') && sv[k] != null && now[k] == null) return same(shown[k], sv[k]);
+      if ((k === 'height' || k === 'lidBoard') && sv[k] != null && now[k] == null) return same(shown[k], sv[k]);
       return same(now[k], sv[k]);
     });
   }
@@ -6762,16 +6787,20 @@ if (typeof module !== 'undefined' && module.exports) {
     sizeFor(saved.shape || 'circle');
     // Saved before the Height (0.3.5 and older): each half's Base or Lid
     // Height was its own, the lip in it; the same box, measured to the seam.
-    var v0 = collect().v, h = typeof saved.height === 'number' ? saved.height : null, lid = saved.lidHeight;
+    var v0 = collect().v, h = typeof saved.height === 'number' ? saved.height : null, old = saved.lidHeight;
+    var lid = typeof saved.lidBoard === 'number' ? saved.lidBoard : null;
     if (!('height' in saved)) {
+      // (Its Lid Height was the lid's board, the lip in it.)
       var up = v0.lipHeight - v0.clearance, botX = v0.botOn ? (v0.bottomBoard > 0 ? v0.bottomBoard : v0.stock) - v0.bottomStep : 0;
-      if (typeof lid === 'number' && v0.lipOn === 'lid') { lid -= up; show('cb-lid-h', lid, 'length'); }
-      if (typeof saved.baseHeight === 'number') { h = saved.baseHeight + (typeof saved.lidHeight === 'number' ? saved.lidHeight : lidBoard(v0)) - up + botX; show('cb-height', h, 'length'); }
-    }
-    state.lidOwn = false;
+      if (typeof old === 'number') lid = old;
+      if (typeof saved.baseHeight === 'number') { h = saved.baseHeight + (typeof old === 'number' ? old : v0.stock) - up + botX; show('cb-height', h, 'length'); }
+    // Saved before the Lid Stock (0.10.0 and older): the Lid Height to the
+    // seam, the lip off it; cut on its own, the Lid Board.
+    } else if (lid == null && typeof old === 'number') lid = old + lipOffLid(v0);
+    if (lid == null && (v0.cut === 'base' || v0.cut === 'lid') && typeof saved.lidStock === 'number' && saved.lidStock > 0) lid = saved.lidStock;
+    if (lid != null) show('cb-lid-h', lid, 'length');
+    state.lidOwn = lid != null && !(Math.abs(lid - v0.stock) < 0.03);
     var full = fullOut(collect().v);
-    state.lidOwn = typeof lid === 'number' && !(Math.abs(lid - full.lid) < 0.03);
-    full = fullOut(collect().v);
     state.heightOwn = h != null && !(Math.abs(h - full.height) < 0.03);
   }
   // The - / + buttons' step and limits, in the units shown. An optional
@@ -6851,7 +6880,7 @@ if (typeof module !== 'undefined' && module.exports) {
         // Lip Thickness typed: yours (half typed too), unless it's what the wall gives; empty links it again.
         if (human && f[0] === 'cb-lip-w') { var lw0 = read('cb-lip-w', 'length'); state.lipOwn = lw0 != null && (isNaN(lw0) || Math.abs(lw0 - lipWidthFor(inputOf(collect().v), state.imperial)) > 0.03); }
         // Half typed (3/ on the way to 3/16"): yours already, not the boards'.
-        if (human && f[0] === 'cb-lid-h') { state.lidOwn = false; var lv = read('cb-lid-h', 'length'); state.lidOwn = lv != null && (isNaN(lv) || Math.abs(lv - fullOut(collect().v).lid) > 0.03); }
+        if (human && f[0] === 'cb-lid-h') { var lv = read('cb-lid-h', 'length'); state.lidOwn = lv != null && (isNaN(lv) || Math.abs(lv - collect().v.stock) > 0.03); }
         if (human && f[0] === 'cb-height') { var hv = read('cb-height', 'length'); state.heightOwn = hv != null && (isNaN(hv) || Math.abs(hv - fullOut(collect().v).height) > 0.03); }
         // A drawing kept in proportion: the other way follows.
         if (human) followProportion(f[0]);
@@ -7082,12 +7111,12 @@ if (typeof module !== 'undefined' && module.exports) {
     inp.classList.remove('cb-flash'); void inp.offsetWidth; inp.classList.add('cb-flash');
   }
   // The field a problem is about, from the names it uses.
-  var PROBLEM_FIELDS = [[/^The drawing|^Open a drawing/, 'cb-drawing-btn'], [/^Lid Tray: the wood under[^:]*Lid Top less|^Lid Tray: give/, 'cb-tray-d'], [/^Lid Tray: the wood under/, 'cb-tray-rim'], [/^Lid Tray: its edges must be at least/, 'cb-tray-edge'], [/^Tray Rim|^Lid Tray: the dish is too small|^Lid Tray: the dish comes within/, 'cb-tray-rim'], [/^Pin Diameter|^Lid Tray: the bit must/, 'cb-tray-pin'], [/^Lid Tray: (its edges|the V-bit|a roundover)/, 'cb-tray-edge'], [/^Lid Tray: the corner bit/, 'cb-tray-round'], [/^A Lid Tray|^Cut Tray/, 'cb-tray-on'], [/^Compartments: Rows/, 'cb-comp-rows'], [/^Compartments: Section Sizes/, 'cb-comp-wsz'], [/^Compartments: Row Sizes|^Compartments: the smallest[^,]*deep/, 'cb-comp-rsz'], [/^Compartments: Column Sizes|^Compartments: the smallest/, 'cb-comp-csz'], [/^Compartments: Sections/, 'cb-comp-n'], [/^Compartments: the Middle/, 'cb-comp-mid'], [/^Compartments: Divider Height|^Compartments: no room/, 'cb-comp-h'], [/^Compartments need/, 'cb-comp-on'], [/^Compartments/, 'cb-comp-t'], [/^Sloped lip/, 'cb-lip-w'], [/^Slope Height/, 'cb-eslope'], [/^Edges: the V-bit.s angle/, 'cb-eangle'], [/^Edges: (give the V-bit.s diameter|the V-bit is too small)/, 'cb-ediam'],
+  var PROBLEM_FIELDS = [[/^Lid Stock/, 'cb-lid-h'], [/^The drawing|^Open a drawing/, 'cb-drawing-btn'], [/^Lid Tray: the wood under[^:]*Lid Top less|^Lid Tray: give/, 'cb-tray-d'], [/^Lid Tray: the wood under/, 'cb-tray-rim'], [/^Lid Tray: its edges must be at least/, 'cb-tray-edge'], [/^Tray Rim|^Lid Tray: the dish is too small|^Lid Tray: the dish comes within/, 'cb-tray-rim'], [/^Pin Diameter|^Lid Tray: the bit must/, 'cb-tray-pin'], [/^Lid Tray: (its edges|the V-bit|a roundover)/, 'cb-tray-edge'], [/^Lid Tray: the corner bit/, 'cb-tray-round'], [/^A Lid Tray|^Cut Tray/, 'cb-tray-on'], [/^Compartments: Rows/, 'cb-comp-rows'], [/^Compartments: Section Sizes/, 'cb-comp-wsz'], [/^Compartments: Row Sizes|^Compartments: the smallest[^,]*deep/, 'cb-comp-rsz'], [/^Compartments: Column Sizes|^Compartments: the smallest/, 'cb-comp-csz'], [/^Compartments: Sections/, 'cb-comp-n'], [/^Compartments: the Middle/, 'cb-comp-mid'], [/^Compartments: Divider Height|^Compartments: no room/, 'cb-comp-h'], [/^Compartments need/, 'cb-comp-on'], [/^Compartments/, 'cb-comp-t'], [/^Sloped lip/, 'cb-lip-w'], [/^Slope Height/, 'cb-eslope'], [/^Edges: the V-bit.s angle/, 'cb-eangle'], [/^Edges: (give the V-bit.s diameter|the V-bit is too small)/, 'cb-ediam'],
     [/^Edges: the tip diameter/, 'cb-evtip'], [/^Edges: (give the roundover|a roundover)/, 'cb-erad'], [/^Edges:|^T\d+ is(n\u2019t)? a V-bit/, 'cb-etool-row'],
     [/^Finger notch depth/, 'cb-notch-d'], [/^Only \d+ boxes fit|^No box fits/, 'cb-nest-n'],
     [/^Magnets: the count|even number of magnets|^Too many magnets/, 'cb-mag-n'], [/^Magnet hole depth|^Magnet holes too deep/, 'cb-mag-depth'],
     [/Lip Thickness/, 'cb-lip-w'], [/Lip Height/, 'cb-lip-h'], [/Clearance/, 'cb-clear'], [/Corner Radius|ends are too tight|Point/, 'cb-corner'],
-    [/^Floor Board/, 'cb-bot-t'], [/^Locating Step/, 'cb-bot-step'], [/^Oversize/, 'cb-bot-over'], [/Glued-On Floor/, 'cb-bot-on'], [/^Height/, 'cb-height'], [/Base Floor|floor/, 'cb-floor'], [/Lid Top/, 'cb-top-t'], [/Lid Height/, 'cb-lid-h'], [/Lid Board/, 'cb-lid-stock'], [/Gap Between|Gap/, 'cb-gap'], [/Edge Margin/, 'cb-margin'],
+    [/^Floor Board/, 'cb-bot-t'], [/^Locating Step/, 'cb-bot-step'], [/^Oversize/, 'cb-bot-over'], [/Glued-On Floor/, 'cb-bot-on'], [/^Height/, 'cb-height'], [/Base Floor|floor/, 'cb-floor'], [/Lid Top/, 'cb-top-t'], [/Lid Height|Lid Stock|Lid Board/, 'cb-lid-h'], [/Gap Between|Gap/, 'cb-gap'], [/Edge Margin/, 'cb-margin'],
     [/[Tt]abs/, 'cb-tab-n'], [/Slot Width/, 'cb-slot-w'], [/Hole Diameter/, 'cb-hole-d'], [/Slot Spacing/, 'cb-slot-sp'], [/Slot Depth|^Ring Slots: they reach/, 'cb-slot-d'], [/Hole Spacing/, 'cb-hole-sp'], [/Hole Depth|^Stud Holes: they reach/, 'cb-hole-depth'], [/Bed Depth/, 'cb-bed'], [/too small for (ring slots|stud holes|slots and holes)/, 'cb-fill-pick'], [/^The Magnet Bit|than the Magnet Bit/, 'cb-mtool-row'], [/^The Detail Bit/, 'cb-jtool-row'], [/[Mm]agnet/, 'cb-mag-d'], [/[Nn]otch/, 'cb-notch-w'], [/Lead-In/, 'cb-ein'], [/Inside Rim/, 'cb-epk'], [/seam/, 'cb-eout'],
     [/^Corners: the radius/, 'cb-crad'], [/Corners:/, 'cb-cdiam'], [/Stock Thickness|stock thickness/, 'cb-stock'], [/Wall/, 'cb-wall'], [/Bit Diameter|bit/, 'cb-bit']];
   // The name it starts with first ("Wall must be at least ... Lip Thickness"), else any it uses.
@@ -7140,10 +7169,10 @@ if (typeof module !== 'undefined' && module.exports) {
     b.textContent = 'Stock';
     b.title = 'Stock Thickness = ' + shown + ', the stock thickness in Spoilboard Toolbox.';
     b.setAttribute('aria-label', 'Use the stock thickness from Spoilboard Toolbox, ' + shown);
-    // By the Lid Board too.
-    ['cb-stock', 'cb-lid-stock'].forEach(function (id, i) {
+    // By the Lid Stock too.
+    ['cb-stock', 'cb-lid-h'].forEach(function (id, i) {
       var btn = i ? b.cloneNode(true) : b;
-      if (i) btn.title = 'Lid Board = ' + shown + ', the stock thickness in Spoilboard Toolbox.';
+      if (i) btn.title = 'Lid Stock = ' + shown + ', the stock thickness in Spoilboard Toolbox.';
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         show(id, mm, 'length');
