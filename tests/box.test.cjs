@@ -371,7 +371,7 @@ test('sizes measured outside or inside, the Height closed with the Lid Height it
   }
   const high = boxPlan(outsideInput({ height: 40, lidHeight: 10 })).problems;
   assert.ok(high.some((p) => /^Height can't be more than 25\.2 mm with this stock/.test(p)), high.join(' '));
-  assert.ok(boxPlan(outsideInput({ height: 8, lidHeight: 10 })).problems.some((p) => /^Height too low for the Lid Height/.test(p)));
+  assert.ok(boxPlan(outsideInput({ height: 8, lidHeight: 10 })).problems.some((p) => /^Height too low for the lid/.test(p)));
   // A test fit and a nested set don't take the Height.
   assert.deepEqual(boxPlan(testFitInput(outsideInput({ height: 8, lidHeight: 10 }))).problems, []);
 });
