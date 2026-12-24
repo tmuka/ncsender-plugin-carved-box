@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Lid Stock in place of Lid Height: how thick the lid's board is; a lip or a solid lid's plug standing up from the lid comes out of it. Cut Base Only, then Lid Only, for a lid on a thicker or thinner board (it replaces the Lid Board field); cut both from one board, the lid's area is faced down to it. Older saved settings open with the same lid.
+- Lid Stock in place of Lid Height: how thick the lid's board is; a lip or a solid lid's plug standing up from the lid comes out of it. Cut Base Only, then Lid Only, for a lid on a thicker or thinner board (it replaces the Lid Board field); cut both from one board, the lid's area is faced down to it. Older saved settings convert: a Lid Height becomes the Lid Stock with the lip added; a lid cut on its own keeps the board it was cut from (its Lid Board, or the stock), and is as high as that board.
 
 ## 0.10.0: Roughing Bit, no lip
 

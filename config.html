@@ -5171,8 +5171,8 @@ if (typeof module !== 'undefined' && module.exports) {
     var a = auto(v);
     // Measured inside: the outside as much bigger as the wall it gets.
     if (v.measure === 'inside' && Math.abs(a.wall - v.wall) > 1e-6) a = auto(Object.assign({}, v, { wall: a.wall }));
-    a.lidHeight = null;
-    state.lidOwn = false; state.lipOwn = false; state.lipForBit = !!a.lipForBit;
+    // (The Lid Stock is a board, not a size: left as it is.)
+    state.lipOwn = false; state.lipForBit = !!a.lipForBit;
     AUTO.forEach(function (x) {
       var mm = x[1](a), kind = FIELDS.filter(function (f) { return f[0] === x[0]; })[0][2];
       if (mm == null) return;
@@ -6788,16 +6788,18 @@ if (typeof module !== 'undefined' && module.exports) {
     // Saved before the Height (0.3.5 and older): each half's Base or Lid
     // Height was its own, the lip in it; the same box, measured to the seam.
     var v0 = collect().v, h = typeof saved.height === 'number' ? saved.height : null, old = saved.lidHeight;
-    var lid = typeof saved.lidBoard === 'number' ? saved.lidBoard : null;
+    var lid = typeof saved.lidBoard === 'number' ? saved.lidBoard : null, sepCut = v0.cut === 'base' || v0.cut === 'lid';
     if (!('height' in saved)) {
       // (Its Lid Height was the lid's board, the lip in it.)
       var up = v0.lipHeight - v0.clearance, botX = v0.botOn ? (v0.bottomBoard > 0 ? v0.bottomBoard : v0.stock) - v0.bottomStep : 0;
-      if (typeof old === 'number') lid = old;
+      if (typeof old === 'number' && !sepCut) lid = old;
       if (typeof saved.baseHeight === 'number') { h = saved.baseHeight + (typeof old === 'number' ? old : v0.stock) - up + botX; show('cb-height', h, 'length'); }
     // Saved before the Lid Stock (0.10.0 and older): the Lid Height to the
-    // seam, the lip off it; cut on its own, the Lid Board.
-    } else if (lid == null && typeof old === 'number') lid = old + lipOffLid(v0);
-    if (lid == null && (v0.cut === 'base' || v0.cut === 'lid') && typeof saved.lidStock === 'number' && saved.lidStock > 0) lid = saved.lidStock;
+    // seam, the lip off it. Cut on its own: the board it was cut from (its
+    // Lid Board, or the stock); a Lid Height under that, faced down, isn't
+    // kept (the lid as high as its board), so the outline still goes through.
+    } else if (lid == null && typeof old === 'number' && !sepCut) lid = old + lipOffLid(v0);
+    if (lid == null && sepCut && typeof saved.lidStock === 'number' && saved.lidStock > 0) lid = saved.lidStock;
     if (lid != null) show('cb-lid-h', lid, 'length');
     state.lidOwn = lid != null && !(Math.abs(lid - v0.stock) < 0.03);
     var full = fullOut(collect().v);
