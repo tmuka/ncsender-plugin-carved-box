@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0: Solid-lid preset
 
 - New preset: a solid-lid box, round 3", on a 2" base board and a 1/2" lid board (Lip Thickness 0, magnets, chamfered edges; Auto Sizes off). Cut Base Only, then Lid Only.
 - Auto Sizes makes a finger notch wider than the bit, and the wall wider if it must be: the presets with notches work with a 1/2" bit.
