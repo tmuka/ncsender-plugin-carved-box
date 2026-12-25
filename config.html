@@ -4131,7 +4131,9 @@ function autoSizes(input, material, imperial) {
   if (o.magnets) a.magnets = Object.assign({}, o.magnets, { count: rect ? 4 : clamp(Math.round(round / 80), 3, 6) });
   // A notch in the base below the lip (when it's on the base), above the floor.
   var notchRoom = T - a.floor - (o.lipOn === 'lid' ? 0 : lipUpOf(Object.assign({}, o, a))) - 0.5;
-  if (o.notch) a.notch = Object.assign({}, o.notch, { width: half(clamp(small * 0.18, 10, 20)), depth: Math.min(half(clamp(a.lipHeight, 3, 6)), Math.max(grid(1), Math.floor(notchRoom / grid(notchRoom)) * grid(notchRoom))) });
+  // (Wider than the bit, for it to get in: 1 mm more, if it isn't.)
+  var notchW = half(clamp(small * 0.18, 10, 20));
+  if (o.notch) a.notch = Object.assign({}, o.notch, { width: notchW > b + 0.2 + 1e-9 ? notchW : upHalf(b + 1), depth: Math.min(half(clamp(a.lipHeight, 3, 6)), Math.max(grid(1), Math.floor(notchRoom / grid(notchRoom)) * grid(notchRoom))) });
   // Edges: a lead-in for the lid to find its way on, the rims' edges
   // just taken off (fuzz-free).
   if (o.edges) a.edges = Object.assign({}, o.edges, { outside: half(0.508), inside: half(o.edges.bit === 'round' ? Math.min(o.edges.radius || 1.5, 1.5) : 1.5), pocket: half(0.508) });
@@ -4171,7 +4173,9 @@ function autoSizes(input, material, imperial) {
         if (lead || any) ed.inside = smaller(ed.inside);
         if (pk || any) ed.pocket = smaller(ed.pocket);
       }
-    } else if (a.notch && /notch/.test(p) && !/magnet|run together|depth/.test(p) && a.notch.width > 12) a.notch.width = half(a.notch.width - 2 * grid(3));
+    } else if (a.notch && /notch/.test(p) && !/magnet|run together|depth/.test(p) && a.notch.width > 12 && half(a.notch.width - 2 * grid(3)) > b + 0.2 + 1e-9) a.notch.width = half(a.notch.width - 2 * grid(3));
+    // (A notch as narrow as the bit allows, too wide for the wall: a wider wall.)
+    else if (a.notch && /^Finger notch too wide for the wall/.test(p)) a.wall = half(a.wall + grid(3));
     // A magnet count that misses the notches: the nearest that does.
     else if (a.magnets && /runs into a magnet hole/.test(p)) {
       var c0 = magCount0 || (magCount0 = a.magnets.count), step = rect ? 2 : 1, tried = a.magnets.count;
@@ -6569,7 +6573,12 @@ if (typeof module !== 'undefined' && module.exports) {
     { name: 'Heart box, 5\", rounded edges, rounded floor', v: { shape: 'heart', length: 127, width: 120, cornerRadius: 12.7, edgesOn: true, edgeBit: 'round', cornersOn: true } },
     { name: 'Business card box, 4\u00bd\" \u00d7 3\", drop-in lid', v: { shape: 'rect', length: 114.3, width: 76.2, cornerRadius: 9.525, lipOn: 'lid', lidStyle: 'drop', botOn: true, bottomStyle: 'plug', bottomBoard: 6.35, bottomStep: 2, notchOn: true, notchCount: 1 } },
     { name: 'Big box, 10\" \u00d7 7\", glued-on floor, magnets', v: { shape: 'rect', length: 254, width: 177.8, cornerRadius: 19.05, botOn: true, bottomBoard: 6.35, bottomStep: 2, bottomOversize: 1.5, magOn: true, magCount: 4, magDiameter: 10, magDepth: 3.2 } },
-    { name: 'Nested set of 3, round 5\"', v: { shape: 'circle', diameter: 127, nestOn: true, nestCount: 3, nestGap: 1.5, nestCut: 0 } }
+    { name: 'Nested set of 3, round 5\"', v: { shape: 'circle', diameter: 127, nestOn: true, nestCount: 3, nestGap: 1.5, nestCut: 0 } },
+    // Its own boards and sizes (Auto Sizes off, for the plug's Lip Thickness 0): Base Only, then Lid Only.
+    { name: 'Solid-lid box, round 3\", 2\" base board, \u00bd\" lid board', v: { shape: 'circle', diameter: 76.2, stock: 50.8, lidBoard: 12.7, cut: 'base', autoSizes: false,
+      lipOn: 'lid', lidStyle: 'plug', lipHeight: 6.35, lipWidth: 0, lipOwn: true, clearance: 0.4, wall: 9.525, floor: 9.525, top: 4.763,
+      magOn: true, magCount: 3, magDiameter: 6, magDepth: 3.2, tabCount: 3, tabWidth: 9.5, tabHeight: 2,
+      edgesOn: true, edgeBit: 'v', edgeOut: 2, edgeIn: 1.27, edgePocket: 1.27 } }
   ];
   function renderStart(pick) {
     var sel = $('cb-preset'), esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
@@ -6620,7 +6629,9 @@ if (typeof module !== 'undefined' && module.exports) {
     if (!v) return startButtons();
     var now = settingsNow(), from = v.charAt(0) === 'p' ? Object.assign({}, now, PRESET_BASE, PRESETS[i].v) : Object.assign({}, state.saved[i].v);
     // A preset's corners are its own; saved settings say theirs.
-    if (v.charAt(0) === 'p') { from.cornerOwn = PRESETS[i].v.cornerRadius != null ? PRESETS[i].v.cornerRadius : null; from.lipOwn = false; }
+    if (v.charAt(0) === 'p') { from.cornerOwn = PRESETS[i].v.cornerRadius != null ? PRESETS[i].v.cornerRadius : null; from.lipOwn = PRESETS[i].v.lipOwn === true;
+      // Its edge bit's kind: your edge bit if it's that kind, else one from the Tool Library.
+      if (from.edgesOn) from.edgeTool = guideTool('cb-etool', from.edgeBit, from.edgeTool); }
     restore(from);
     [['cb-tool', 'tool'], ['cb-etool', 'edgeTool'], ['cb-ctool', 'cornerTool'], ['cb-mtool', 'magTool'], ['cb-jtool', 'jewelTool'], ['cb-rtool', 'roughTool']].forEach(function (x) { $(x[0]).value = toolEntry(from[x[1]]) ? String(from[x[1]]) : ''; });
     if (v.charAt(0) === 's') { $('cb-save-name').value = state.saved[i].name; current = state.saved[i].name; } else current = null;
@@ -6628,7 +6639,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (state.feedsAuto && v.charAt(0) === 'p') fillFeeds();
     update(true);
     // Back to the list's first line, so the same one can be picked again.
-    startSaid = v.charAt(0) === 'p' ? 'Loaded the preset ' + PRESETS[i].name + ': the box\u2019s shape, size and options, with Auto Sizes on; your stock, bit and feeds stay.'
+    startSaid = v.charAt(0) === 'p' ? 'Loaded the preset ' + PRESETS[i].name + (PRESETS[i].v.autoSizes === false ? ': the box\u2019s shape, sizes, boards and options, with Auto Sizes off; your bit and feeds stay. Cut Base Only, then Lid Only on the lid\u2019s board.' : ': the box\u2019s shape, size and options, with Auto Sizes on; your stock, bit and feeds stay.')
       : 'Loaded your settings ' + state.saved[i].name + '. Save with the same name to replace them.';
     $('cb-preset').value = '';
     startButtons();

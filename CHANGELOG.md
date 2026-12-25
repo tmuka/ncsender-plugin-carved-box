@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New preset: a solid-lid box, round 3", on a 2" base board and a 1/2" lid board (Lip Thickness 0, magnets, chamfered edges; Auto Sizes off). Cut Base Only, then Lid Only.
+- Auto Sizes makes a finger notch wider than the bit, and the wall wider if it must be: the presets with notches work with a 1/2" bit.
+- A preset with rounded edges picks a roundover bit from the Tool Library when your edge bit is a V-bit.
+
 ## 0.11.0: Lid Stock
 
 - Lid Stock in place of Lid Height: how thick the lid's board is; a lip or a solid lid's plug standing up from the lid comes out of it. Cut Base Only, then Lid Only, for a lid on a thicker or thinner board (it replaces the Lid Board field); cut both from one board, the lid's area is faced down to it. Older saved settings convert: a Lid Height becomes the Lid Stock with the lip added; a lid cut on its own keeps the board it was cut from (its Lid Board, or the stock), and is as high as that board.
