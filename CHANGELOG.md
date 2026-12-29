@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Pivot Pin (Magnets card): a dowel pin in place of one magnet, so the lid twists open clockwise or counterclockwise, flat on the base, and the other magnets hold it shut. Its Dowel Diameter, Play in Lid, depths, and which hole it takes (the one nearest the back, or tap one in the top view). There's no lip: Lip Height is set to 0.
+- New preset: a twist-open box, round 3", with a pivot pin and 2 magnets.
+
 ## 0.12.0: Solid-lid preset
 
 - New preset: a solid-lid box, round 3", on a 2" base board and a 1/2" lid board (Lip Thickness 0, magnets, chamfered edges; Auto Sizes off). Cut Base Only, then Lid Only.

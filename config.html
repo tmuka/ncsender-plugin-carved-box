@@ -203,6 +203,7 @@
   .cb-edge-fields { display: flex; flex-direction: column; gap: 10px; }
   .cb-sub-h { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-secondary); margin-bottom: -4px; }
   .cb-icon { width: 15px; height: 15px; margin-right: 6px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  #cb-pivot-fields:not([hidden]) { display: flex; flex-direction: column; gap: 12px; }
   .cb-grain-row { display: flex; align-items: center; gap: 10px; height: 36px; }
   /* Six shapes: on a narrow screen, two rows. */
   #cb-shape { flex-wrap: wrap; height: auto; }
@@ -595,6 +596,19 @@
       </div>
       <p class="cb-hint">Holes facing each other where the halves meet, the same in both. Glue the magnets in with opposite poles up, so they pull together.</p>
       <p class="cb-hint" id="cb-mag-note"></p>
+      <div class="cb-grain-row"><label class="cb-switch" title="A dowel pin in place of one of the magnets: the lid turns on it, clockwise or counterclockwise, flat on the base. Needs Magnets on and Lip Height 0 (set for you)."><input type="checkbox" id="cb-pivot-on" aria-label="Pivot pin"><span></span></label><span class="cb-hint">Pivot Pin: the lid twists open on a dowel</span></div>
+      <div id="cb-pivot-fields" hidden>
+        <div class="cb-row">
+          <div class="cb-field"><label for="cb-pivot-d">Dowel Diameter</label><input class="cb-input" id="cb-pivot-d" data-unit="length" title="The dowel's diameter, measured: the base's hole is this wide, to glue it in."></div>
+          <div class="cb-field"><label for="cb-pivot-play">Play in Lid</label><input class="cb-input" id="cb-pivot-play" data-unit="length" title="How much wider than the dowel the lid's hole is, so the lid turns on it. More if it's stiff, less if it's loose."></div>
+          <div class="cb-field"><label for="cb-pivot-at">Pivot Hole</label><input class="cb-input" id="cb-pivot-at" placeholder="back" title="Which of the magnets' places the pin takes: 1 is the first counterclockwise from the front of the base (its left side with the halves Along Y). Or tap a hole in the top view. Empty: the one nearest the back (at the side with 2)."></div>
+        </div>
+        <div class="cb-row cb-row-2">
+          <div class="cb-field"><label for="cb-pivot-base">Pin Depth in Base</label><input class="cb-input" id="cb-pivot-base" data-unit="length" title="How deep the dowel's hole is in the base, where it's glued."></div>
+          <div class="cb-field"><label for="cb-pivot-lid">Pin Depth in Lid</label><input class="cb-input" id="cb-pivot-lid" data-unit="length" title="How deep the dowel's hole is in the lid, down from its underside. Deeper holds it steadier."></div>
+        </div>
+        <p class="cb-hint" id="cb-pivot-note"></p>
+      </div>
     </div>
     <div class="cb-card">
       <h3><span class="cb-grow">Floor Corners</span><label class="cb-switch"><input type="checkbox" id="cb-corners-on" aria-label="Floor corners"><span></span></label></h3>
@@ -658,6 +672,7 @@
         <li><b>Lead-In</b> (Edges, a V-bit or roundover bit): the lip's top outer edge and the opening's edge chamfered or rounded, so the lid finds its way on. It still grips on the straight walls below.</li>
         <li><b>Sloped Lip</b> (Edges, a V-bit): the lip's whole side and the opening's wall sloped at the V-bit's angle. The lid drops on and centers itself, and lifts straight off: nothing grips it, so add <b>Magnets</b> to hold it shut. The V-bit has to be wide enough for the slope: a 90° one about twice the Lip Height across.</li>
         <li><b>Sloped Lip with a Slope Height</b>: only the lip's top that far is sloped; below it the lip is straight and grips at the Clearance. The opening narrows to match at its floor, in small steps of the box's bit, out of sight inside the closed box. The lid centers itself as it goes on, then grips. It needs a smaller V-bit than a whole slope.</li>
+        <li><b>Pivot Pin</b> (Magnets): a dowel in place of one magnet, glued into the base. There’s no lip; the lid twists open on the pin, clockwise or counterclockwise, flat on the base, and the other magnets hold it shut. Keep what’s inside below the base’s rim, so the lid can swing across it.</li>
         <li><b>Magnets</b> hold the lid shut with any of these: the only hold for a whole sloped lip, or a looser Clearance for a lid that won't stick when the wood swells.</li>
       </ul>
     </div>
@@ -2661,7 +2676,11 @@ if (typeof module !== 'undefined' && module.exports) {
 // side and the opening's wall sloped, in place of the lead-in }. magnets: { count, diameter,
 // depth, bit, drill }: bit, a smaller bit's diameter for the holes, cut
 // after a tool change (plan.magnets), or null for the box's bit; drill:
-// it's a drill, which can't. corners: { diameter, radius }: a
+// it's a drill, which can't; pivot: { diameter (the dowel's), play (the
+// lid's hole wider by), base, lid (each hole's depth), at (which hole,
+// 1 on, counterclockwise from the front; null: the one at the back) }: a
+// dowel pin in place of one magnet, the lid turning on it flat on the
+// base (so no lip), or null. corners: { diameter, radius }: a
 // ball (radius half the diameter) or bowl bit rounding each pocket's
 // floor corners. finish: the wood the roughing leaves on the walls (the
 // pockets', the widened opening's, the lip's) for a finishing pass, 0 for
@@ -2949,8 +2968,9 @@ function boxPlan(input) {
 
   // Magnets: holes on the line midway across the wall the halves meet on
   // (outside the widened opening), the same in both halves.
-  var magnetAt = [];
+  var magnetAt = [], pivot = null;
   if (o.magnets && o.magnets.count > 0) {
+    var pv = o.magnets.pivot || null, pinR = pv ? (pv.diameter + pv.play) / 2 : 0;
     var mr = o.magnets.diameter / 2, band = -tRabbet, magBit = o.magnets.bit > 0 ? o.magnets.bit : o.bit;
     if (o.magnets.bit > 0) need(!o.magnets.drill, 'The Magnet Bit is a drill: pick an end mill smaller than the holes');
     if (o.magnets.bit > 0) need(o.magnets.diameter > magBit + 0.2, 'Magnet holes must be wider than the Magnet Bit');
@@ -2962,6 +2982,20 @@ function boxPlan(input) {
     // over either way.
     if (rect) need(o.magnets.count % 2 === 0, 'A rectangular box needs an even number of magnets, so they line up when the lid is turned over');
     ['base', 'lid'].forEach(function(h) { need(meet[h] + o.magnets.depth <= height[h] - 1, 'Magnet holes too deep for the ' + h); });
+    if (pv) {
+      var pinAt = pv.at == null ? Math.floor(o.magnets.count / 2) + 1 : pv.at;
+      if (slope) need(false, 'A Pivot Pin isn\'t for a Sloped Lip: the lid turns flat on the base, so turn one of them off');
+      else need(noLip, 'A Pivot Pin needs Lip Height 0: the lid turns flat on the base, and a lip would stop it');
+      need(o.magnets.count >= 2, 'Pivot Pin: it takes one magnet\'s place, so Magnets per Half must be 2 or more');
+      need(pv.at == null || (pv.at >= 1 && pv.at <= o.magnets.count && pv.at === Math.round(pv.at)), 'Pivot Hole must be 1 to ' + o.magnets.count + ', or empty for the one nearest the back');
+      need(pv.play >= 0 && pv.play <= 1, 'Play in Lid must be between 0 and 1 mm');
+      need(pv.diameter >= magBit - 1e-9, 'Dowel Diameter must be at least as wide as the ' + (o.magnets.bit > 0 ? 'Magnet Bit' : 'bit: use a smaller bit, a Magnet Bit, or a thicker dowel'));
+      need(band / 2 - pinR >= 0.8 - 1e-9, 'Pivot Pin too wide for the wall: it needs Wall \u2265 dowel + play + 1.6 mm');
+      [['base', 'Base', pv.base], ['lid', 'Lid', pv.lid]].forEach(function(h) {
+        var most = height[h[0]] - meet[h[0]] - 1;
+        need(h[2] >= 3 - 1e-9 && h[2] <= most + 1e-9, 'Pin Depth in ' + h[1] + ' must be at least 3 mm, to hold the dowel, and at most ' + down2(most) + ' mm, 1 mm short of coming through');
+      });
+    }
     // Spaced evenly from the front (where a notch goes), half a space off
     // it: turned over between the halves, the lid's land on the base's.
     var mid = shapeLoop(S, tRabbet / 2), alongY = o.layout === 'y';
@@ -2969,17 +3003,24 @@ function boxPlan(input) {
       var L = loopLength(mid), front = loopAt(mid, alongY ? Math.PI : -Math.PI / 2) || 0;
       for (var k = 0; k < o.magnets.count; k++) {
         var p = loopPoint(mid, (front + (k + 0.5) * L / o.magnets.count) % L);
-        magnetAt.push({ dx: p.x, dy: p.y });
+        magnetAt.push({ dx: p.x, dy: p.y, n: k + 1, r: mr, depth: o.magnets.depth });
+      }
+      if (pv && magnetAt[pinAt - 1]) {
+        // (The base's: glued in there.)
+        Object.assign(magnetAt[pinAt - 1], { pivot: true, r: pv.diameter / 2, depth: pv.base });
+        pivot = { at: pinAt, diameter: pv.diameter, play: pv.play, base: pv.base, lid: pv.lid, dx: magnetAt[pinAt - 1].dx, dy: magnetAt[pinAt - 1].dy, dowel: pv.base + pv.lid - 1 };
       }
       var closest = Infinity;
-      magnetAt.forEach(function(p, i) { if (magnetAt.length > 1) { var q = magnetAt[(i + 1) % magnetAt.length]; closest = Math.min(closest, Math.hypot(p.dx - q.dx, p.dy - q.dy)); } });
-      need(closest >= o.magnets.diameter + 1, 'Too many magnets for the way round: their holes run together');
+      magnetAt.forEach(function(p, i) { if (magnetAt.length > 1) { var q = magnetAt[(i + 1) % magnetAt.length]; closest = Math.min(closest, Math.hypot(p.dx - q.dx, p.dy - q.dy) - (p.pivot ? pinR : mr) - (q.pivot ? pinR : mr)); } });
+      need(closest >= 1, 'Too many magnets for the way round: their holes run together');
     }
   }
   // The dish over the lid's magnet holes (from its other face): 2 mm of
   // wood between.
   if (tr && magnetAt.length && trayRim < -tRabbet / 2 + o.magnets.diameter / 2 + 2)
     need(height.lid - meet.lid - o.magnets.depth - tr.depth >= 2 - 1e-9, 'Lid Tray: the dish comes within 2 mm of the lid\'s magnet holes: make the Tray Rim wider, the Tray Depth less, or the holes shallower');
+  if (tr && pivot && trayRim < -tRabbet / 2 + (pivot.diameter + pivot.play) / 2 + 2)
+    need(height.lid - pivot.lid - tr.depth >= 2 - 1e-9, 'Pin Depth in Lid: it comes within 2 mm of the Lid Tray\'s dish: make it less, the Tray Rim wider, or the Tray Depth less');
   // The dish: wider than the bit, a mm to spare.
   if (tr) need(shapeDeepest(SL) - trayRim > rb + 0.5, 'Lid Tray: the dish is too small for the bit: make the Tray Rim narrower');
   // Finger notches: round scoops centered on the base's outline, count
@@ -3028,9 +3069,10 @@ function boxPlan(input) {
         problems.push('A finger notch reaches across the Gap into the lid: a wider Gap, a narrower notch, or turn the notches');
       }
       // (Each said once, however many notches it is.)
-      if (magnetAt.some(function(m) { return Math.hypot(m.dx - at.x, m.dy - at.y) < rn + o.magnets.diameter / 2 + 1; }) && !magHit) {
+      var hit = magnetAt.filter(function(m) { return Math.hypot(m.dx - at.x, m.dy - at.y) < rn + m.r + 1; })[0];
+      if (hit && !magHit) {
         magHit = true;
-        problems.push('The finger notch runs into a magnet hole: use fewer magnets, a narrower notch, or turn the notches');
+        problems.push('The finger notch runs into a magnet hole' + (hit.pivot ? ' (the Pivot Pin\'s)' : '') + ': use fewer magnets, a narrower notch, or turn the notches');
       }
       if (notchCuts.some(function(q) { return Math.hypot(q.dx - at.x, q.dy - at.y) < 2 * rn + 2; }) && !nHit) {
         nHit = true;
@@ -3223,7 +3265,7 @@ function boxPlan(input) {
       need(!(ed.outside > o.notch.depth - 0.3), 'The outside seam must be less deep than the finger notch');
       if (lipOnLid && !drop) need(notchCut.shape.r <= -tRabbet - eRim - 0.8, 'Finger notch too wide for the rim left by the opening\'s edge');
     }
-    if (magnetAt.length) need(Math.max(eOut, eRim) + o.magnets.diameter / 2 <= -tRabbet / 2 - 0.5, 'Edges too big beside the magnet holes');
+    if (magnetAt.length) need(Math.max(eOut, eRim) + Math.max(o.magnets.diameter / 2, pivot ? (pivot.diameter + pivot.play) / 2 : 0) <= -tRabbet / 2 - 0.5, 'Edges too big beside the magnet holes');
     // Clearing that far round the seam stays clear of the other half.
     if (!B.sep && !drop) need(Math.max(reachOut.base, reachOut.lid) + 1 <= o.gap - o.bit, 'The outside seam\'s bit reaches too far for the Gap: make the Gap wider');
   }
@@ -3607,10 +3649,18 @@ function boxPlan(input) {
   var magnetCuts = { base: [], lid: [], bottom: [] };
   // With a Detail Bit: the ring slots and stud holes after the box.
   var detailCuts = { base: [], lid: [], bottom: [], top: [] };
-  // A mirrored lid's holes, mirrored, to land on the base's.
+  // Turned over onto the base, across the line between the halves.
+  function over(p) { return o.layout === 'y' ? { dx: p.dx, dy: -p.dy } : { dx: -p.dx, dy: p.dy }; }
+  // A mirrored lid's holes, mirrored, to land on the base's. (The others'
+  // are the base's as they are: each lands on another.) n: the base's
+  // hole each lands on; the pivot pin's is where it lands on the base's.
   function magnetsOf(name) {
-    if (name === 'base' || !mirror) return magnetAt;
-    return magnetAt.map(function(p) { return mirror === 'y' ? { dx: p.dx, dy: -p.dy } : { dx: -p.dx, dy: p.dy }; });
+    if (name === 'base' || !magnetAt.length) return magnetAt;
+    return magnetAt.map(function(p) {
+      var q = mirror ? over(p) : { dx: p.dx, dy: p.dy }, down = over(q), on = magnetAt[0], far = Infinity;
+      magnetAt.forEach(function(b) { var d = Math.hypot(b.dx - down.dx, b.dy - down.dy); if (d < far) { far = d; on = b; } });
+      return Object.assign(q, { n: on.n, r: o.magnets.diameter / 2, depth: o.magnets.depth }, on.pivot ? { pivot: true, r: (pivot.diameter + pivot.play) / 2, depth: pivot.lid } : null);
+    });
   }
   function inside(name) {
     var z0 = -faces[name], cuts = [], ring = bot && name === 'base';
@@ -3689,7 +3739,7 @@ function boxPlan(input) {
     // holes): they start on the rough floor, not in wood.
     var under0 = name === lipHalf && !noLip ? fin : 0;
     magnetsOf(name).forEach(function(p, i) {
-      (o.magnets.bit > 0 ? magnetCuts[name] : cuts).push({ op: 'pocket', shape: { kind: 'circle', r: o.magnets.diameter / 2 }, t: 0, dx: p.dx, dy: p.dy, z0: z0 - meet[name] + under0, depth: o.magnets.depth + under0, what: 'magnet hole ' + (i + 1) });
+      (o.magnets.bit > 0 ? magnetCuts[name] : cuts).push({ op: 'pocket', shape: { kind: 'circle', r: p.r }, t: 0, dx: p.dx, dy: p.dy, z0: z0 - meet[name] + under0, depth: p.depth + under0, bore: !!p.pivot, what: p.pivot ? 'pivot pin hole' : 'magnet hole ' + (i + 1) });
     });
     if (name === 'base') notchCuts.forEach(function(c) { cuts.push(c); });
     // Last, the ring's inside cut through from the stock's top, the middle
@@ -3761,6 +3811,13 @@ function boxPlan(input) {
       // the other face: 1 mm of each tab left under the chamfer.
       if (o.tabs) need(td <= o.tabs.height - 1 + 1e-9, 'Lid Tray: its edges must be at least 1 mm less deep than the Tab Height, so the tabs still hold the lid: make Tray Edges ' + Math.max(0, o.tabs.height - 1).toFixed(2) + ' mm or less, or the tabs higher');
       need(2 * tW <= trayRim - 0.5, 'Lid Tray: its edges are too big for the Tray Rim');
+      // The pivot pin's hole, up from the other face: 1.5 mm of wood between
+      // its end and each chamfer (a roundover takes less than its chamfer).
+      if (pivot && td > 0 && tW > 0) {
+        var pR = (pivot.diameter + pivot.play) / 2, pIn = -tRabbet / 2, pUp = height.lid - meet.lid - pivot.lid;
+        var pNear = Math.min(pIn - pR, trayRim - pIn - pR);
+        need((pNear / tW + pUp / td - 1) / Math.hypot(1 / tW, 1 / td) >= 1.5 - 1e-9, 'Pin Depth in Lid: it comes within 1.5 mm of the Lid Tray\'s edges: make it less, or Tray Edges less');
+      }
       edgeAt.top.push({ op: 'edge', shape: S, t: tTip / 2, u: 1, at: 0, z0: 0, depth: td, air: 0, chamfer: td, width: tW, what: 'lid\'s top edge' });
       edgeAt.top.push({ op: 'edge', shape: cornered ? Object.assign({}, S, { cr: Math.max(S.cr, rb + trayRim) }) : S, t: -trayRim - tTip / 2, u: -1, at: -trayRim, z0: 0, depth: td, air: 0, chamfer: td, width: tW, what: 'tray\'s edge' });
     }
@@ -3772,7 +3829,7 @@ function boxPlan(input) {
     o: o, problems: problems, notes: notes, shape: S, mirror: mirror, halfX: halfX, halfY: halfY, ext: ext, margin: m,
     tInside: tInside, tRabbet: tRabbet, tLip: tLip, tOpen: tOpen, slope: slope ? slant : 0, slopeUp: slope ? slopeUp : 0, slopeD: slopeD, openSteps: openSteps, rabbetDepth: rabbetDepth, lipUp: lipUp, noLip: noLip, plug0: plug0, lidHeight: lidH, baseHeight: baseH, face: face, faces: faces,
     tray: tr ? { depth: tr.depth, rim: trayRim, pin: trayPin, wood: trayWood, at: trayAt, pins: pins, line: pinLine, along: o.layout === 'y' ? 'y' : 'x' } : null,
-    halves: halves, compartments: comp, magnetAt: magnetAt, magnets: magnetCuts, detail: detailCuts, notch: notchCut, notches: notchCuts, edges: edgeAt, corners: cornerAt, boards: B, originSay: originSay,
+    halves: halves, compartments: comp, magnetAt: magnetAt, pivot: pivot, magnets: magnetCuts, detail: detailCuts, notch: notchCut, notches: notchCuts, edges: edgeAt, corners: cornerAt, boards: B, originSay: originSay,
     // The stock needed: its size and front-left corner.
     // (A drop-in lid's board: the bottom and the panel, about the bottom.)
     stock: drop && o.cut === 'bottom' ? { w: stockW, h: stockH, x0: shift.x + all.minX - m, y0: shift.y + all.minY - m, thick: botH }
@@ -3793,8 +3850,11 @@ function boxPlan(input) {
   if (comp && comp.jewel) {
     comp.jewel.room = plan.insideHeight - comp.jewel.floorAt;
     var jw = comp.jewel;
+    // On a pivot pin the lid swings across: only the room up to the base's
+    // rim is clear, not the lid's inside.
+    if (pivot) jw.room -= plugLid ? 0 : lidH - o.top;
     notes.push((jw.slots ? jw.slots + ' ring slot' + (jw.slots === 1 ? '' : 's') : '') + (jw.slots && jw.holes ? ' and ' : '') + (jw.holes ? jw.holes + ' stud hole' + (jw.holes === 1 ? '' : 's') : '') +
-      '; ' + +jw.room.toFixed(1) + ' mm from the bed up to the lid\'s underside' + (jw.slots ? ', so rings up to about ' + Math.floor(jw.room + jw.o.slotDepth) + ' mm across stand in the slots with the lid on' : '') + (jw.own ? ', cut with the Detail Bit after the box' : '') + '.');
+      '; ' + +jw.room.toFixed(1) + ' mm from the bed up to the ' + (pivot ? 'base\'s rim, which the lid swings across on its pin' : 'lid\'s underside') + (jw.slots ? ', so rings up to about ' + Math.floor(jw.room + jw.o.slotDepth) + ' mm across stand in the slots ' + (pivot ? 'clear of it' : 'with the lid on') : '') + (jw.own ? ', cut with the Detail Bit after the box' : '') + '.');
   }
   // Each half knows its box (a nested set's halves come from several).
   halves.forEach(function(h) { Object.defineProperty(h, 'plan', { value: plan }); });
@@ -3924,7 +3984,7 @@ function testFitInput(input) {
 // (Auto Sizes), or none. Stops at the last that fits.
 // A problem other sizes can fix, as Auto Sizes does.
 function fixable(q) {
-  return !/must be wider than the (Magnet )?[Bb]it|^The Magnet Bit is a drill|^Magnet holes too deep|^Magnet hole depth|^Magnets: the count|even number of magnets/.test(q);
+  return !/must be wider than the (Magnet )?[Bb]it|^The Magnet Bit is a drill|^Magnet holes too deep|^Magnet hole depth|^Magnets: the count|even number of magnets|^Dowel Diameter|^Pin Depth in|^Play in Lid|^Pivot Hole|^Pivot Pin: it takes/.test(q);
 }
 function nestInputs(input, count, gap, tune) {
   var list = [Object.assign({}, DEFAULTS, input || {}, { cut: 'both', baseHeight: null, height: null, baseLow: false, tray: null })];
@@ -4124,6 +4184,8 @@ function autoSizes(input, material, imperial) {
   // the lid sits firmly.
   var minLip = Math.min(WOOD[material] ? 6.35 : 2, Math.max(2, depth - 3));
   a.lipHeight = half(clamp(depth * 0.35, minLip, Math.max(minLip, Math.min(12.7, depth - 3))));
+  // A pivot pin: the lid turns flat on the base, no lip.
+  if (o.magnets && o.magnets.pivot) a.lipHeight = 0;
   a.margin = half(5);
   a.gap = upHalf(Math.max(8, 2 * b + 2));
   var round = rect ? 2 * (o.length + o.width) : long ? Math.PI * (o.length + o.width) / 2 : poly ? o.sides * o.flats * Math.tan(Math.PI / o.sides) : Math.PI * o.diameter;
@@ -4187,12 +4249,12 @@ function autoSizes(input, material, imperial) {
     else if (/Gap/.test(p)) a.gap = half(a.gap + 2 * grid(3));
     else if (/ends are too tight/.test(p) && a.wall > 3) a.wall = half(a.wall - grid(3));
     // Only what a thicker wall fixes; anything else is the box's own to say.
-    else if (/Magnet holes too wide|Too many magnets|notch too wide|Wall must be at least|Corner Radius must|^Sloped lip/.test(p) && a.wall < small / 2 - b - 2) {
+    else if (/Magnet holes too wide|^Pivot Pin too wide|Too many magnets|notch too wide|Wall must be at least|Corner Radius must|^Sloped lip/.test(p) && a.wall < small / 2 - b - 2) {
       a.wall = half(a.wall + grid(3));
       // Magnets too wide: straight to the first wall they fit in (the lip
       // follows it), not a plan for each step on the way.
       if (/Magnet holes too wide for the wall/.test(p)) {
-        var fits = function() { return a.wall - lipWidthFor(Object.assign({}, o, a), imperial) - a.clearance >= a.magnets.diameter + 1.6 - 1e-9; };
+        var fits = function() { return a.wall - (a.lipHeight > 0 ? lipWidthFor(Object.assign({}, o, a), imperial) + a.clearance : 0) >= a.magnets.diameter + 1.6 - 1e-9; };
         while (!fits() && a.wall < small / 2 - b - 2) a.wall = half(a.wall + grid(3));
       }
     }
@@ -4245,6 +4307,8 @@ function fitOption(input, imperial, before) {
   }
   function fix(p) {
     var ok = false;
+    // A pivot pin: no lip.
+    if (/^A Pivot Pin needs Lip Height 0/.test(p)) { put('lipHeight', 0); return true; }
     if (/^Sloped lip:/.test(p)) {
       // Thicker, leaving the rim outside it 1 mm (and the magnets' room).
       var room = down(o.wall - o.clearance - 1 - (o.magnets ? o.magnets.diameter + 0.6 : 0));
@@ -4592,6 +4656,16 @@ function boxProgram(plan, f, only) {
   function pocketRough(cx, cy, cut, S) {
     var outer = cut.t - (cut.finish || 0) - rb, D = shapeDeepest(S) + outer, banded = cut.band != null && cut.band < D;
     if (banded) D = Math.max(0, cut.band);
+    // A dowel's hole hardly wider than the bit: straight down its middle, up
+    // out of it after each pass to clear the chips, then once round at the
+    // bottom for what's left (none when it's the bit's own width).
+    if (cut.bore && D < 0.15) {
+      rapid(cx, cy);
+      levels(cut.z0, cut.depth).forEach(function(zl) { lift(); down(zl); });
+      if (D >= 0.005) { var lap = shapeLoop({ kind: 'circle', r: D }, 0), lp0 = start(lap); line(cx + lp0.x, cy + lp0.y); path(lap, cx, cy); line(cx, cy); }
+      lift();
+      return;
+    }
     var n = D > 1e-9 ? Math.max(1, Math.ceil(D / step - 1e-9)) : 0, loops = [];
     for (var k = n; k >= 0; k--) { var lp = shapeLoop(S, outer - (n ? D * k / n : 0)); if (lp) loops.push(lp); }
     // Too small to go down along, or (a circle's, a square's) wider than
@@ -4816,8 +4890,13 @@ function boxProgram(plan, f, only) {
   if (!plan.set) ['base', 'lid'].forEach(function(h) {
     if (plan.faces && plan.faces[h] > 0 && plan.halves.some(function(x) { return x.name === h; })) comment(cap(h) + ' ' + n3(h === 'lid' ? plan.lidHeight : plan.baseHeight) + unit + ' high: its area faced down ' + n3(plan.faces[h]) + unit + ' first');
   });
+  var magnetSay = function(m) { return 'Magnets: ' + (plan.magnetAt.length - (plan.pivot ? 1 : 0)) + ' holes ' + mm3(m.diameter) + unit + ' wide, ' + mm3(m.depth) + unit + ' deep, both halves'; };
+  var pivotSay = function() { var p = plan.pivot; return 'Pivot pin: a ' + mm3(p.diameter) + unit + ' dowel, ' + mm3(p.base) + unit + ' into the base, ' + mm3(p.lid) + unit + ' into the lid'; };
   if (plan.set) comment('Each box as its own settings say: magnets, notch, edges, corners');
-  else if (plan.magnetAt.length && !(o.magnets.bit > 0)) comment('Magnets: ' + plan.magnetAt.length + ' holes ' + mm3(o.magnets.diameter) + unit + ' wide, ' + mm3(o.magnets.depth) + unit + ' deep, both halves');
+  else if (plan.magnetAt.length && !(o.magnets.bit > 0)) {
+    comment(magnetSay(o.magnets));
+    if (plan.pivot) comment(pivotSay());
+  }
   if (plan.notch && !plan.set) comment((plan.notches.length > 1 ? plan.notches.length + ' finger notches' : 'Finger notch') + ' in the base, ' + mm3(o.notch.width) + unit + ' wide, ' + mm3(o.notch.depth) + unit + ' deep');
   comment('Closed ' + n3(plan.closedHeight) + unit + ' high, ' + n3(plan.insideHeight) + unit + ' inside' + (insideSize(plan, mm3, unit) ? '; inside ' + insideSize(plan, mm3, unit) : ''));
   if (top && o.origin !== 'center') comment('Origin: the stock\'s front-left corner, as it lies now');
@@ -4833,7 +4912,7 @@ function boxProgram(plan, f, only) {
   var SECOND = [
     { key: 'magnets', name: 'Magnet holes', one: 'magnet', f: f.magnets, d: mg && mg.bit,
       bit: mg && 'a ' + mm3(mg.bit) + unit + ' bit',
-      about: mg && 'Magnets: ' + plan.magnetAt.length + ' holes ' + mm3(mg.diameter) + unit + ' wide, ' + mm3(mg.depth) + unit + ' deep, both halves' },
+      about: mg && magnetSay(mg) },
     { key: 'detail', name: 'Ring slots and stud holes', one: 'detail', f: f.detail, d: jw && jw.bit,
       bit: jw && 'a ' + mm3(jw.bit) + unit + ' bit',
       about: jw && [jw.slots ? jw.slots + ' ring slots ' + mm3(jw.o.slotWidth) + unit + ' wide, ' + mm3(jw.o.slotDepth) + unit + ' deep' : '', jw.holes ? jw.holes + ' stud holes ' + mm3(jw.o.holeDiameter) + unit + ' wide, ' + mm3(jw.o.holeDepth) + unit + ' deep' : ''].filter(Boolean).join('; ') },
@@ -4848,6 +4927,7 @@ function boxProgram(plan, f, only) {
   SECOND.forEach(function(g) {
     if (only && only !== g.key) return;
     comment(g.about);
+    if (g.key === 'magnets' && plan.pivot) comment(pivotSay());
     if (only === g.key) { comment('Just the ' + g.name.toLowerCase() + ', after the box; Z0 on the stock top'); comment('With ' + g.bit); }
     else if (!only && g.f) comment(g.name + ' after the box, with ' + g.bit + ' (T' + g.f.toolNumber + ')');
     else if (!only) comment(g.name + ' not in this program: cut them after it with ' + g.name + ' Only');
@@ -5111,6 +5191,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-nest-n', 'nestCount', 'count', 3], ['cb-nest-gap', 'nestGap', 'length', 1.5],
     ['cb-tab-n', 'tabCount', 'count', 4], ['cb-tab-w', 'tabWidth', 'length', 6], ['cb-tab-h', 'tabHeight', 'length', 1.5],
     ['cb-mag-n', 'magCount', 'count', 4], ['cb-mag-d', 'magDiameter', 'length', 5], ['cb-mag-depth', 'magDepth', 'length', 3.2],
+    ['cb-pivot-d', 'pivotDiameter', 'length', 6.35], ['cb-pivot-play', 'pivotPlay', 'length', 0.2], ['cb-pivot-base', 'pivotBase', 'length', 10], ['cb-pivot-lid', 'pivotLid', 'length', 8], ['cb-pivot-at', 'pivotAt', 'count', null, true],
     ['cb-notch-w', 'notchWidth', 'length', 16], ['cb-notch-d', 'notchDepth', 'length', 4], ['cb-notch-n', 'notchCount', 'count', 2], ['cb-notch-a', 'notchAngle', 'count', 0],
     ['cb-comp-rows', 'compRows', 'count', 1], ['cb-comp-cols', 'compCols', 'count', 2], ['cb-comp-n', 'compSections', 'count', 4], ['cb-comp-a', 'compAngle', 'count', 0],
     ['cb-comp-mid', 'compMiddle', 'length', null, true], ['cb-comp-t', 'compThick', 'length', 6.35], ['cb-comp-h', 'compHeight', 'length', null, true],
@@ -5228,6 +5309,7 @@ if (typeof module !== 'undefined' && module.exports) {
       .concat(seg('cb-bot-style') === 'inset' ? ['cb-bot-step', 'cb-bot-over'] : ['cb-bot-rab', 'cb-bot-rec'])
       .concat(seg('cb-lid-style') === 'plug' ? ['cb-top-t'] : seg('cb-lid-style') === 'drop' ? ['cb-top-t', 'cb-lip-h', 'cb-lid-h'] : [])
       .concat(seg('cb-ebit') !== 'round' && $('cb-slope').checked ? ['cb-ein'] : ['cb-eslope'])
+      .concat($('cb-mag-on').checked && $('cb-pivot-on').checked ? [] : ['cb-pivot-d', 'cb-pivot-play', 'cb-pivot-base', 'cb-pivot-lid', 'cb-pivot-at'])
       .concat(seg('cb-comp-layout') === 'wedges' ? ['cb-comp-rsz', 'cb-comp-csz'] : ['cb-comp-wsz']);
     var off = function (id) {
       return unused.indexOf(id) >= 0 || GROUPS.some(function (g) { return !$(g[1]).checked && $(g[0]).contains($(id)); });
@@ -5243,7 +5325,7 @@ if (typeof module !== 'undefined' && module.exports) {
     });
     SEGS.forEach(function (s) { var on = ROOT.querySelector('#' + s[0] + ' button.on'); v[s[1]] = on ? on.dataset.v : s[2]; });
     RANGES.forEach(function (r) { var id = r[0], key = FIELDS.filter(function (f) { return f[0] === id; })[0][1]; if (!errs[id] && !off(id) && !r[1](v[key])) errs[id] = r[2]; });
-    v.tabsOn = $('cb-tabs-on').checked; v.magOn = $('cb-mag-on').checked; v.notchOn = $('cb-notch-on').checked; v.compOn = $('cb-comp-on').checked;
+    v.tabsOn = $('cb-tabs-on').checked; v.magOn = $('cb-mag-on').checked; v.pivotOn = $('cb-pivot-on').checked; v.notchOn = $('cb-notch-on').checked; v.compOn = $('cb-comp-on').checked;
     v.trayOn = $('cb-tray-on').checked; v.trayRound = $('cb-tray-round').checked;
     // The tray's program, without a tray: both.
     if (v.cut === 'top' && !v.trayOn) v.cut = 'both';
@@ -5341,10 +5423,14 @@ if (typeof module !== 'undefined' && module.exports) {
   }
   function planOf1(v) {
     var input = inputOf(v);
-    if (!v.nestOn) return boxPlan(input);
+    if (!v.nestOn) {
+      var one = boxPlan(input), mt = one.pivot && magnetsInBox(v) ? toolEntry(v.magTool) : null, deep = one.pivot ? Math.max(one.pivot.base, one.pivot.lid) : 0;
+      if (mt && mt.fluteMm > 0 && mt.fluteMm < deep - 1e-6) one.notes.push('The Pivot Pin\u2019s holes go ' + fmt(deep) + ' ' + unit() + ' deep, but T' + mt.n + '\u2019s flutes are ' + fmt(mt.fluteMm) + ' ' + unit() + ' long (Tool Library): its shank can rub or snap the bit. Use a longer bit, or make the Pin Depths less.');
+      return one;
+    }
     var tune = state.autoSizes ? function (i) { return autoSizes(i, v.material, state.imperial); } : null;
     var n = Math.round(v.nestCount), list = nestInputs(Object.assign({}, input, { cut: 'both' }), n, v.nestGap, tune);
-    var nestBot = function (plan) { if (v.botOn) plan.problems.unshift('A Glued-On Floor isn\u2019t for nested sets: turn one of them off'); return plan; };
+    var nestBot = function (plan) { if (v.magOn && v.pivotOn) plan.problems.unshift('A Pivot Pin isn\u2019t for a nested set, whose inside boxes stand up into the lid: turn one of them off'); if (v.botOn) plan.problems.unshift('A Glued-On Floor isn\u2019t for nested sets: turn one of them off'); return plan; };
     if (!v.nestCut) return nestBot(setPlan(list, n));
     var k = Math.min(v.nestCut, list.length), b = list[k - 1];
     var bb = boardsOf(b), plan = boxPlan(k > 1 ? Object.assign({}, b, { stock: Math.max(bb.baseH, bb.lidH) }) : b);
@@ -5355,7 +5441,8 @@ if (typeof module !== 'undefined' && module.exports) {
   function inputOf(v) {
     return outsideInput({
       shape: v.shape, diameter: v.diameter, length: v.length, width: v.width, sides: v.sides, flats: v.flats, cornerRadius: v.cornerRadius, outline: v.outline, stock: v.stock, measure: v.measure, height: v.nestOn ? null : v.height, lidHeight: lidOf(v).lidHeight, wall: v.wall, floor: v.floor, top: v.top,
-      magnets: v.magOn ? { count: Math.round(v.magCount), diameter: v.magDiameter, depth: v.magDepth, bit: magnetsInBox(v) ? toolEntry(v.magTool).mm : null, drill: magnetsInBox(v) && toolEntry(v.magTool).type === 'drill' } : null,
+      magnets: v.magOn ? { count: Math.round(v.magCount), diameter: v.magDiameter, depth: v.magDepth, bit: magnetsInBox(v) ? toolEntry(v.magTool).mm : null, drill: magnetsInBox(v) && toolEntry(v.magTool).type === 'drill',
+        pivot: v.pivotOn ? { diameter: v.pivotDiameter, play: v.pivotPlay, base: v.pivotBase, lid: v.pivotLid, at: v.pivotAt } : null } : null,
       notch: v.notchOn ? { width: v.notchWidth, depth: v.notchDepth, count: v.notchCount, angle: v.notchAngle } : null,
       compartments: v.compOn && !v.nestOn ? { layout: v.compLayout, rows: Math.round(v.compRows), cols: Math.round(v.compCols), sections: Math.round(v.compSections), angle: v.compAngle, middle: v.compMiddle, thickness: v.compThick, height: v.compHeight, rowSizes: v.compRowSizes, colSizes: v.compColSizes, sizes: v.compSizes,
         fills: v.compFills, jewel: { slotWidth: v.slotWidth, slotSpacing: v.slotSpacing, slotDepth: v.slotDepth, holeDiameter: v.holeDiameter, holeSpacing: v.holeSpacing, holeDepth: v.holeDepth, bed: v.bedDepth, bit: jewelInBox(v) ? toolEntry(v.jewelTool).mm : null, drill: jewelInBox(v) && toolEntry(v.jewelTool).type === 'drill' } } : null,
@@ -5527,8 +5614,11 @@ if (typeof module !== 'undefined' && module.exports) {
         }
         out += '<path class="cb-edge" stroke-width="' + Math.max(0.4, e.width * s).toFixed(2) + '" d="' + shapePath(S, e.at - e.u * e.width / 2, cx, cy, s) + '"/>';
       });
+      // (With a Pivot Hole past the count too: tap one to put it right.)
+      var tapPin = plan.pivot || ($('cb-mag-on').checked && $('cb-pivot-on').checked);
       (h.magnetAt || plan.magnetAt).forEach(function (m) {
-        out += '<circle class="cb-cut" cx="' + (cx + m.dx * s).toFixed(2) + '" cy="' + (cy - m.dy * s).toFixed(2) + '" r="' + (o.magnets.diameter / 2 * s).toFixed(2) + '"/>';
+        out += '<circle class="' + (m.pivot ? 'cb-pin' : 'cb-cut') + '"' + (tapPin ? ' data-mag="' + m.n + '" style="cursor:pointer"' : '') + ' cx="' + (cx + m.dx * s).toFixed(2) + '" cy="' + (cy - m.dy * s).toFixed(2) + '" r="' + (m.r * s).toFixed(2) + '">' +
+          (tapPin ? '<title>' + (m.pivot ? 'The pivot pin' : 'Magnet ' + m.n + ': tap to put the pivot pin here') + '</title>' : '') + '</circle>';
       });
       if (h.name === 'base') (plan.notches || []).forEach(function (n) { out += '<circle class="cb-cut" cx="' + (cx + n.dx * s).toFixed(2) + '" cy="' + (cy - n.dy * s).toFixed(2) + '" r="' + (n.shape.r * s).toFixed(2) + '"/>'; });
       if (o.tabs) out += tabsOn(tabLoop);
@@ -5555,7 +5645,8 @@ if (typeof module !== 'undefined' && module.exports) {
     // The base's first magnet hole and its finger notch, labelled beside them.
     var baseH0 = !plan.set && plan.halves.filter(function (h) { return h.name === 'base'; })[0];
     if (baseH0) {
-      var bp = baseH0.plan || plan, bx = X(baseH0.at.x), by = Y(baseH0.at.y), m0 = (baseH0.magnetAt || bp.magnetAt)[0];
+      var bp = baseH0.plan || plan, bx = X(baseH0.at.x), by = Y(baseH0.at.y), bm = baseH0.magnetAt || bp.magnetAt, m0 = bm.filter(function (m) { return !m.pivot; })[0], mp = bm.filter(function (m) { return m.pivot; })[0];
+      if (mp) out += '<text class="cb-tag" data-field="cb-pivot-d" text-anchor="middle" x="' + (bx + mp.dx * s).toFixed(2) + '" y="' + (by - mp.dy * s - mp.r * s - 0.8).toFixed(2) + '">Pivot</text>';
       if (m0 && bp.o.magnets) out += '<text class="cb-tag" data-field="cb-mag-d" text-anchor="middle" x="' + (bx + m0.dx * s).toFixed(2) + '" y="' + (by - m0.dy * s - bp.o.magnets.diameter / 2 * s - 0.8).toFixed(2) + '">Magnets</text>';
       if (bp.notch) out += '<text class="cb-tag" data-field="cb-notch-w" text-anchor="middle" x="' + (bx + bp.notch.dx * s).toFixed(2) + '" y="' + (by - bp.notch.dy * s + (bp.notch.dy < 0 ? bp.notch.shape.r * s + 2.6 : -bp.notch.shape.r * s - 0.8)).toFixed(2) + '">Notch</text>';
     }
@@ -6050,6 +6141,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ['cb-lip-h', 'cb-lid-h'].forEach(function (id) { $(id).closest('.cb-field').hidden = v.lidStyle === 'drop'; });
     if (!state.fitHint) state.fitHint = $('cb-fit-hint').textContent;
     $('cb-fit-hint').textContent = v.lidStyle === 'drop' ? 'Drop-In: the lid is a flat panel from the Floor Board, cut with Floor Only, sitting flush in a rabbet round the ring\u2019s top as deep as the board. Lip Thickness is how far it laps onto the ledge; the Clearance is the gap round it.'
+      : !(v.lipHeight > 0) && v.magOn && v.pivotOn ? 'Lip Height 0, for the Pivot Pin: the halves meet flat and the lid turns on the dowel. Lip Thickness, Lead-In and the lip\u2019s Clearance aren\u2019t used.'
       : !(v.lipHeight > 0) ? 'Lip Height 0: no lip. The halves meet flat and the lid is set on (magnets hold it, if you add them); Lip Thickness, Lead-In and the lip\u2019s Clearance aren\u2019t used.'
       : v.lidStyle === 'plug' && v.lipWidth === 0 ? 'Solid lid, Lip Thickness 0: the lid\u2019s plug is the base\u2019s inside, the Clearance smaller all round, and the base\u2019s walls go straight down (no widened opening).' : state.fitHint;
     var inset = v.bottomStyle === 'inset';
@@ -6144,6 +6236,9 @@ if (typeof module !== 'undefined' && module.exports) {
       : mf ? 'Cut after the outlines: the program changes to T' + mt.n + ', feed ' + (state.imperial ? Math.round(mf.feed / 25.4) + ' in/min' : Math.round(mf.feed) + ' mm/min') + (mf.rpm > 0 ? ', ' + Math.round(mf.rpm) + ' RPM' : '') + ' (for its size in the material).' +
         (toolEntry(v.tool) ? '' : ' Pick the box\u2019s bit from the Tool Library too, so the program starts by changing back to it.')
       : 'Pick a smaller bit for the holes to have the program change to it after the outlines; or they\u2019re cut with the box\u2019s bit.';
+    $('cb-pivot-on').disabled = !v.magOn;
+    $('cb-pivot-fields').hidden = !(v.magOn && v.pivotOn);
+    $('cb-pivot-note').textContent = plan.pivot && !plan.set ? 'In hole ' + plan.pivot.at + ' of ' + v.magCount + '. Cut the dowel ' + fmt(plan.pivot.dowel) + ' ' + unit() + ' long and glue it into the base only: the lid sits on it and twists open either way, flat on the base. The ' + (plan.magnetAt.length > 2 ? 'magnets hold' : 'magnet holds') + ' it shut.' : '';
     var ct = toolEntry(v.cornerTool);
     $('cb-corner-note').textContent = !v.cornersOn ? ''
       : cornersInBox(v) ? 'Cut after the outlines' + (anyEdges && v.edgesOn ? ', before the edges' : '') + ': the program changes to T' + ct.n + '. The box\u2019s bit leaves the floor ' + fmt(v.cornerBitRadius) + ' ' + unit() + ' short of the walls for it.' +
@@ -6546,7 +6641,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   // Everything the dialog keeps, as saved.
   function settingsNow() {
-    var v = Object.assign({}, lastPlan ? lastPlan.v : collect().v, { feedsAuto: state.feedsAuto, autoSizes: state.autoSizes, cornerOwn: state.cornerOwn, lipOwn: !!state.lipOwn });
+    var v = Object.assign({}, lastPlan ? lastPlan.v : collect().v, { feedsAuto: state.feedsAuto, autoSizes: state.autoSizes, cornerOwn: state.cornerOwn, lipOwn: !!state.lipOwn, pivotLip: state.pivotLip });
     v.lidBoard = state.lidOwn ? v.lidBoard : null;
     v.height = state.heightOwn ? v.height : null;
     // Every length kept in mm (feeds in mm/min), shown in the machine's units.
@@ -6557,7 +6652,7 @@ if (typeof module !== 'undefined' && module.exports) {
   // ---------- Start: presets, and your own saved settings ----------
   // A preset sets the box and its options (Auto Sizes fills in the rest
   // for your stock, bit and material); saved settings bring back all.
-  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, compFills: [], compPick: 0, slotWidth: null, holeDiameter: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidBoard: null,
+  var PRESET_BASE = { autoSizes: true, lipOn: 'base', cut: 'both', grain: false, nestOn: false, tabsOn: true, magOn: false, pivotOn: false, pivotDiameter: null, pivotPlay: null, pivotBase: null, pivotLid: null, pivotAt: null, pivotLip: null, notchOn: false, compOn: false, compHeight: null, compMiddle: null, compRowSizes: null, compColSizes: null, compSizes: null, trayOn: false, trayRound: false, trayRim: null, trayEdge: null, compFills: [], compPick: 0, slotWidth: null, holeDiameter: null, edgesOn: false, slope: false, cornersOn: false, botOn: false, measure: 'outside', height: null, lidBoard: null,
     notchCount: 1, notchAngle: 0, slopeHeight: null, bottomBoard: null, bottomStep: null, bottomOversize: null, lidStyle: 'carved', bottomStyle: 'plug', bottomRabbet: null, bottomRecess: null };
   // Each shows off an option or two.
   var PRESETS = [
@@ -6578,7 +6673,8 @@ if (typeof module !== 'undefined' && module.exports) {
     { name: 'Solid-lid box, round 3\", 2\" base board, \u00bd\" lid board', v: { shape: 'circle', diameter: 76.2, stock: 50.8, lidBoard: 12.7, cut: 'base', autoSizes: false,
       lipOn: 'lid', lidStyle: 'plug', lipHeight: 6.35, lipWidth: 0, lipOwn: true, clearance: 0.4, wall: 9.525, floor: 9.525, top: 4.763,
       magOn: true, magCount: 3, magDiameter: 6, magDepth: 3.2, tabCount: 3, tabWidth: 9.5, tabHeight: 2,
-      edgesOn: true, edgeBit: 'v', edgeOut: 2, edgeIn: 1.27, edgePocket: 1.27 } }
+      edgesOn: true, edgeBit: 'v', edgeOut: 2, edgeIn: 1.27, edgePocket: 1.27 } },
+    { name: 'Twist-open box, round 3\", pivot pin, 2 magnets', v: { shape: 'circle', diameter: 76.2, magOn: true, magCount: 3, magDiameter: 8, magDepth: 3.2, pivotOn: true, edgesOn: true, edgeBit: 'v' } }
   ];
   function renderStart(pick) {
     var sel = $('cb-preset'), esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
@@ -6776,7 +6872,7 @@ if (typeof module !== 'undefined' && module.exports) {
     if (saved.nestOn && saved.nestCut > 0) $('cb-nest-cut').innerHTML = '<option value="0">The whole set</option><option value="' + saved.nestCut + '">Box ' + saved.nestCut + ' on its own</option>';
     $('cb-nest-cut').value = String(saved.nestOn && saved.nestCut > 0 ? saved.nestCut : 0);
     $('cb-rough-on').checked = !!saved.roughOn;
-    $('cb-mag-on').checked = !!saved.magOn; $('cb-notch-on').checked = !!saved.notchOn; $('cb-comp-on').checked = !!saved.compOn;
+    $('cb-mag-on').checked = !!saved.magOn; $('cb-pivot-on').checked = !!saved.pivotOn; $('cb-notch-on').checked = !!saved.notchOn; $('cb-comp-on').checked = !!saved.compOn;
     $('cb-tray-on').checked = !!saved.trayOn; $('cb-tray-round').checked = !!saved.trayRound;
     state.fills = Array.isArray(saved.compFills) ? saved.compFills.slice() : []; state.fillShape = null; state.pick = saved.compPick > 0 ? Math.round(saved.compPick) : 0;
     if (saved.material) $('cb-material').value = saved.material;
@@ -6789,6 +6885,7 @@ if (typeof module !== 'undefined' && module.exports) {
     drawingSaid = ''; $('cb-drawing-name').classList.remove('cb-bad');
     // On for a first try; as it was saved after that.
     state.autoSizes = typeof saved.autoSizes === 'boolean' ? saved.autoSizes : !Object.keys(saved).length;
+    state.pivotLip = saved.pivotOn && typeof saved.pivotLip === 'number' ? saved.pivotLip : null;
     state.cornerOwn = typeof saved.cornerOwn === 'number' ? saved.cornerOwn : typeof saved.cornerRadius === 'number' ? saved.cornerRadius : null;
     // The lip linked to the wall, unless it was saved unlinked (or, saved
     // before the link, with Auto Sizes off and a thickness of its own).
@@ -6909,7 +7006,24 @@ if (typeof module !== 'undefined' && module.exports) {
       else state.lipOwn = !state.lipOwn;
       update(true);
     });
-    ['cb-tabs-on', 'cb-mag-on', 'cb-notch-on', 'cb-corners-on', 'cb-edges-on', 'cb-nest-on', 'cb-bot-on', 'cb-tray-on', 'cb-tray-round'].forEach(function (id) { $(id).addEventListener('change', function () { fitSwitched(id); update(true); }); });
+    ['cb-tabs-on', 'cb-notch-on', 'cb-corners-on', 'cb-edges-on', 'cb-nest-on', 'cb-bot-on', 'cb-tray-on', 'cb-tray-round'].forEach(function (id) { $(id).addEventListener('change', function () { fitSwitched(id); update(true); }); });
+    // The pivot pin takes the lip off (fitSwitched, or Auto Sizes); turned
+    // off again, or its magnets, the lip it had comes back (state.pivotLip:
+    // 0, it had none; null, not known: the lip Auto Sizes would give it).
+    ['cb-pivot-on', 'cb-mag-on'].forEach(function (id) { $(id).addEventListener('change', function () {
+      if (id === 'cb-pivot-on' || $('cb-pivot-on').checked) {
+        var was = read('cb-lip-h', 'length');
+        if ($(id).checked) state.pivotLip = was >= 0 && was !== null ? was : null;
+        else {
+          if (was === 0 && !state.autoSizes) {
+            var v = collect().v, back = state.pivotLip != null ? state.pivotLip : autoSizes(Object.assign({}, boxPlan(inputOf(v)).o, { lidHeight: null }), v.material, state.imperial).lipHeight;
+            if (back > 0) show('cb-lip-h', back, 'length');
+          }
+          state.pivotLip = null;
+        }
+      }
+      fitSwitched(id); update(true);
+    }); });
     // Turned on: a grid in a rectangle, wedges in the rest.
     $('cb-comp-on').addEventListener('change', function () {
       if ($('cb-comp-on').checked) {
@@ -6924,6 +7038,9 @@ if (typeof module !== 'undefined' && module.exports) {
       $(id).addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('[data-field]');
         if (t) { closeBig(); focusField(t.getAttribute('data-field')); return; }
+        // Another magnet's place for the pivot pin.
+        var mag = e.target.closest && e.target.closest('[data-mag]');
+        if (mag && !(bigDown && Math.hypot(e.clientX - bigDown.x, e.clientY - bigDown.y) > 5)) { show('cb-pivot-at', +mag.getAttribute('data-mag'), 'count'); update(true); return; }
         var cell = e.target.closest && e.target.closest('[data-cell]');
         if (cell && !(bigDown && Math.hypot(e.clientX - bigDown.x, e.clientY - bigDown.y) > 5)) { state.pick = +cell.getAttribute('data-cell'); update(true); return; }
         // A click on a blank spot (not the end of a drag): enlarged, or back.
@@ -7124,7 +7241,8 @@ if (typeof module !== 'undefined' && module.exports) {
     inp.classList.remove('cb-flash'); void inp.offsetWidth; inp.classList.add('cb-flash');
   }
   // The field a problem is about, from the names it uses.
-  var PROBLEM_FIELDS = [[/^Lid Stock/, 'cb-lid-h'], [/^The drawing|^Open a drawing/, 'cb-drawing-btn'], [/^Lid Tray: the wood under[^:]*Lid Top less|^Lid Tray: give/, 'cb-tray-d'], [/^Lid Tray: the wood under/, 'cb-tray-rim'], [/^Lid Tray: its edges must be at least/, 'cb-tray-edge'], [/^Tray Rim|^Lid Tray: the dish is too small|^Lid Tray: the dish comes within/, 'cb-tray-rim'], [/^Pin Diameter|^Lid Tray: the bit must/, 'cb-tray-pin'], [/^Lid Tray: (its edges|the V-bit|a roundover)/, 'cb-tray-edge'], [/^Lid Tray: the corner bit/, 'cb-tray-round'], [/^A Lid Tray|^Cut Tray/, 'cb-tray-on'], [/^Compartments: Rows/, 'cb-comp-rows'], [/^Compartments: Section Sizes/, 'cb-comp-wsz'], [/^Compartments: Row Sizes|^Compartments: the smallest[^,]*deep/, 'cb-comp-rsz'], [/^Compartments: Column Sizes|^Compartments: the smallest/, 'cb-comp-csz'], [/^Compartments: Sections/, 'cb-comp-n'], [/^Compartments: the Middle/, 'cb-comp-mid'], [/^Compartments: Divider Height|^Compartments: no room/, 'cb-comp-h'], [/^Compartments need/, 'cb-comp-on'], [/^Compartments/, 'cb-comp-t'], [/^Sloped lip/, 'cb-lip-w'], [/^Slope Height/, 'cb-eslope'], [/^Edges: the V-bit.s angle/, 'cb-eangle'], [/^Edges: (give the V-bit.s diameter|the V-bit is too small)/, 'cb-ediam'],
+  var PROBLEM_FIELDS = [[/^A Pivot Pin needs Lip/, 'cb-lip-h'], [/^A Pivot Pin/, 'cb-pivot-on'], [/^Pivot Pin: it takes/, 'cb-mag-n'], [/^Pivot Pin too|^Dowel Diameter/, 'cb-pivot-d'], [/^Play in Lid/, 'cb-pivot-play'], [/^Pivot Hole/, 'cb-pivot-at'], [/^Pin Depth in Base/, 'cb-pivot-base'], [/^Pin Depth in Lid/, 'cb-pivot-lid'],
+    [/^Lid Stock/, 'cb-lid-h'], [/^The drawing|^Open a drawing/, 'cb-drawing-btn'], [/^Lid Tray: the wood under[^:]*Lid Top less|^Lid Tray: give/, 'cb-tray-d'], [/^Lid Tray: the wood under/, 'cb-tray-rim'], [/^Lid Tray: its edges must be at least/, 'cb-tray-edge'], [/^Tray Rim|^Lid Tray: the dish is too small|^Lid Tray: the dish comes within/, 'cb-tray-rim'], [/^Pin Diameter|^Lid Tray: the bit must/, 'cb-tray-pin'], [/^Lid Tray: (its edges|the V-bit|a roundover)/, 'cb-tray-edge'], [/^Lid Tray: the corner bit/, 'cb-tray-round'], [/^A Lid Tray|^Cut Tray/, 'cb-tray-on'], [/^Compartments: Rows/, 'cb-comp-rows'], [/^Compartments: Section Sizes/, 'cb-comp-wsz'], [/^Compartments: Row Sizes|^Compartments: the smallest[^,]*deep/, 'cb-comp-rsz'], [/^Compartments: Column Sizes|^Compartments: the smallest/, 'cb-comp-csz'], [/^Compartments: Sections/, 'cb-comp-n'], [/^Compartments: the Middle/, 'cb-comp-mid'], [/^Compartments: Divider Height|^Compartments: no room/, 'cb-comp-h'], [/^Compartments need/, 'cb-comp-on'], [/^Compartments/, 'cb-comp-t'], [/^Sloped lip/, 'cb-lip-w'], [/^Slope Height/, 'cb-eslope'], [/^Edges: the V-bit.s angle/, 'cb-eangle'], [/^Edges: (give the V-bit.s diameter|the V-bit is too small)/, 'cb-ediam'],
     [/^Edges: the tip diameter/, 'cb-evtip'], [/^Edges: (give the roundover|a roundover)/, 'cb-erad'], [/^Edges:|^T\d+ is(n\u2019t)? a V-bit/, 'cb-etool-row'],
     [/^Finger notch depth/, 'cb-notch-d'], [/^Only \d+ boxes fit|^No box fits/, 'cb-nest-n'],
     [/^Magnets: the count|even number of magnets|^Too many magnets/, 'cb-mag-n'], [/^Magnet hole depth|^Magnet holes too deep/, 'cb-mag-depth'],
