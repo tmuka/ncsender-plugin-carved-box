@@ -2255,6 +2255,16 @@ test('a pivot pin: a dowel in place of one magnet, the lid turning flat on it', 
   }
   // A bit as wide as the dowel bores it.
   check({ diameter: 100, stock: 19, wall: 14, bit: 6.35, gap: 20, lipHeight: 0, magnets: { count: 3, diameter: 8, depth: 3, pivot } });
+  // (To its own width, coming up between passes.)
+  for (const [diameter, play] of [[6.35, 0.2], [6.35, 0], [6.4, 0.1], [6.6, 0.2]]) {
+    const { plan, pts } = check({ diameter: 100, stock: 19, wall: 14, bit: 6.35, gap: 20, lipHeight: 0, magnets: { count: 3, diameter: 8, depth: 3, pivot: { ...pivot, diameter, play } } });
+    plan.halves.forEach((h, i) => {
+      const m = h.magnetAt.find((p) => p.pivot), d = diameter + (i ? play : 0), from = (p) => Math.hypot(p.x - h.at.x - m.dx, p.y - h.at.y - m.dy);
+      const near = pts.filter((p) => from(p) < 1 && p.z < 0);
+      assert.ok(Math.abs(2 * Math.max(...near.map(from)) + 6.35 - d) < 0.01, 'hole ' + d);
+      assert.ok(Math.abs(Math.min(...near.map((p) => p.z)) + (i ? 8 : 10)) < 1e-6);
+    });
+  }
   // With a Magnet Bit: bored with it too, after the tool change.
   const mb = boxPlan({ diameter: 100, stock: 19, wall: 14, bit: 12.7, gap: 30, lipHeight: 0, magnets: { count: 3, diameter: 6, depth: 3, bit: 4, pivot } });
   assert.deepEqual(mb.problems, []);
@@ -2269,6 +2279,15 @@ test('a pivot pin: a dowel in place of one magnet, the lid turning flat on it', 
   said({}, { diameter: 2 }, /Dowel Diameter/);
   said({}, { base: 18.5 }, /Pin Depth in Base .* at most 18 mm/);
   said({ lidHeight: 8 }, { lid: 7.5 }, /Pin Depth in Lid .* at most 7 mm/);
+  said({}, { lid: 0.5 }, /Pin Depth in Lid must be at least 3 mm/);
+  // Not into the chamfer round a tray's lid.
+  const tray = { diameter: 110, wall: 10, top: 8, gap: 20, tabs: { count: 4, width: 6, height: 4.5 }, edges: { bit: 'v', angle: 90, diameter: 12.7, outside: 0, inside: 0, vtip: 0 }, tray: { depth: 4.5, rim: 14, edge: 3.5 } };
+  said(tray, { lid: 17 }, /Pin Depth in Lid: it comes within 1.5 mm of the Lid Tray's edges/);
+  assert.ok(!boxPlan({ ...box, ...tray, magnets: { ...mag, pivot: { ...pivot, lid: 8 } } }).problems.some((p) => /Pin Depth/.test(p)));
+  // Rings: only as tall as the base's rim, which the lid swings across.
+  const rings = (p) => boxPlan({ shape: 'rect', length: 150, width: 110, cornerRadius: 16, stock: 19, wall: 12, lipHeight: 0, magnets: { ...mag, count: 4, pivot: p }, compartments: { layout: 'grid', rows: 1, cols: 2, thickness: 6, fills: ['rings', 'open'], jewel: { bed: 4, slotSpacing: 8, slotDepth: 4 } } }).notes.join(' ');
+  assert.match(rings(pivot), /4 mm from the bed up to the base's rim.*rings up to about 8 mm/);
+  assert.match(rings(null), /up to the lid's underside.*with the lid on/);
   // Auto Sizes: no lip, a wall the pin fits in; switched on without it, only the lip goes.
   for (const diameter of [60, 90, 150]) {
     const input = { diameter, stock: 19, bit: 3.175, edges: { bit: 'v', angle: 90, diameter: 12.7 }, notch: { width: 16, depth: 4 }, magnets: { ...mag, pivot } }, a = autoSizes(input, 'hardwood', true);
