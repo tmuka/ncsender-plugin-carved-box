@@ -104,7 +104,7 @@ function allowed(set, half, p) {
   // width, a part slope's narrowing in steps.
   if (!withLip && (plan.openSteps || [{ d0: 0, d1: plan.rabbetDepth, t: plan.tRabbet }]).some((st) => d > st.d0 - eps && d <= st.d1 + eps && at(st.t - rb) <= eps)) return true;
   for (const m of half.magnetAt || plan.magnetAt) {
-    if (Math.hypot(px - m.dx, py - m.dy) <= o.magnets.diameter / 2 - rb + eps && d <= meet + o.magnets.depth + eps) return true;
+    if (Math.hypot(px - m.dx, py - m.dy) <= Math.max(0.05, m.r - rb) + eps && d <= meet + m.depth + eps) return true;
   }
   if (half.name === 'base') for (const n of plan.notches || []) {
     if (Math.hypot(px - n.dx, py - n.dy) <= n.shape.r - rb + eps && d <= (plan.drop ? plan.rabbetDepth : meet) + o.notch.depth + eps) return true;
@@ -2229,4 +2229,50 @@ test('Auto Sizes: a finger notch wider than the bit (a 1/2" bit in a small box),
   }
   // A notch already wider than the bit stays as it was.
   assert.equal(autoSizes({ shape: 'circle', diameter: 50.8, stock: 19.05, bit: 6.35, notch: { width: 10, depth: 4, count: 1, angle: 0 } }, 'hardwood', false).notch.width, 10);
+});
+
+test('a pivot pin: a dowel in place of one magnet, the lid turning flat on it', () => {
+  const pivot = { diameter: 6.35, play: 0.2, base: 10, lid: 8, at: null };
+  const shapes = [{ diameter: 90 }, { shape: 'rect', length: 130, width: 90, cornerRadius: 16 }, { shape: 'heart', length: 120, width: 115, cornerRadius: 10 },
+    { shape: 'custom', length: 100, width: 80, cornerRadius: 4, outline: { pts: [0, 0, 100, 0, 100, 50, 60, 80, 0, 80] } }];
+  for (const layout of ['x', 'y']) for (const shape of shapes) for (const lipOn of ['base', 'lid']) for (const at of [null, 1]) {
+    const count = shape.shape === 'rect' ? 4 : 3;
+    const { plan, gcode, pts } = check({ ...shape, lipOn, layout, stock: 19, wall: 12, lipHeight: 0, finish: 0.3, magnets: { count, diameter: 6, depth: 3, pivot: { ...pivot, at } } });
+    const [base, lid] = plan.halves, pb = base.magnetAt.filter((m) => m.pivot), pl = lid.magnetAt.filter((m) => m.pivot);
+    assert.ok(pb.length === 1 && pl.length === 1 && plan.pivot.at === (at || 1 + Math.floor(count / 2)));
+    // Turned over, the lid's hole is over the base's.
+    const over = layout === 'y' ? { dx: pl[0].dx, dy: -pl[0].dy } : { dx: -pl[0].dx, dy: pl[0].dy };
+    assert.ok(Math.hypot(over.dx - pb[0].dx, over.dy - pb[0].dy) < 0.05, JSON.stringify([shape, layout, over, pb]));
+    // Each hole to its own depth, the lid's wider by the play.
+    for (const [h, m, depth, d] of [[base, pb[0], 10, 6.35], [lid, pl[0], 8, 6.55]]) {
+      const near = pts.filter((p) => Math.hypot(p.x - h.at.x - m.dx, p.y - h.at.y - m.dy) < d / 2);
+      assert.ok(Math.abs(Math.min(...near.map((p) => p.z)) + depth) < 1e-6);
+      const out = Math.max(...near.filter((p) => p.z < -5).map((p) => Math.hypot(p.x - h.at.x - m.dx, p.y - h.at.y - m.dy)));
+      assert.ok(Math.abs(out + 3.175 / 2 - d / 2) < 0.01, 'hole ' + (2 * out + 3.175));
+    }
+    assert.match(gcode, /Pivot pin: a 6.35 ?mm dowel, 10 ?mm into the base, 8 ?mm into the lid/);
+    assert.ok(gcode.includes('Magnets: ' + (count - 1) + ' holes'));
+  }
+  // A bit as wide as the dowel bores it.
+  check({ diameter: 100, stock: 19, wall: 14, bit: 6.35, gap: 20, lipHeight: 0, magnets: { count: 3, diameter: 8, depth: 3, pivot } });
+  // With a Magnet Bit: bored with it too, after the tool change.
+  const mb = boxPlan({ diameter: 100, stock: 19, wall: 14, bit: 12.7, gap: 30, lipHeight: 0, magnets: { count: 3, diameter: 6, depth: 3, bit: 4, pivot } });
+  assert.deepEqual(mb.problems, []);
+  const mg = boxProgram(mb, { ...FEEDS, toolNumber: 1, magnets: { toolNumber: 6, feed: 900, plunge: 300, rpm: 18000, delay: 2, doc: 1, stepoverPct: 40 } }).gcode;
+  assert.ok(mg.indexOf('(Base: pivot pin hole)') > mg.indexOf('M6 T6') && mg.indexOf('(Lid: pivot pin hole)') > mg.indexOf('M6 T6') && /Pivot pin: a 6.35/.test(mg));
+  const box = { diameter: 90, stock: 19, wall: 12, lipHeight: 0 }, mag = { count: 3, diameter: 6, depth: 3 };
+  const said = (o, p, re) => assert.match(boxPlan({ ...box, ...o, magnets: { ...mag, ...(o.magnets || {}), pivot: { ...pivot, ...p } } }).problems.join('; '), re);
+  said({ lipHeight: 4 }, {}, /needs Lip Height 0/);
+  said({ magnets: { count: 1 } }, {}, /2 or more/);
+  said({}, { at: 4 }, /Pivot Hole must be 1 to 3/);
+  said({}, { diameter: 11 }, /Pivot Pin too wide for the wall/);
+  said({}, { diameter: 2 }, /Dowel Diameter/);
+  said({}, { base: 18.5 }, /Pin Depth in Base .* at most 18 mm/);
+  said({ lidHeight: 8 }, { lid: 7.5 }, /Pin Depth in Lid .* at most 7 mm/);
+  // Auto Sizes: no lip, a wall the pin fits in; switched on without it, only the lip goes.
+  for (const diameter of [60, 90, 150]) {
+    const input = { diameter, stock: 19, bit: 3.175, edges: { bit: 'v', angle: 90, diameter: 12.7 }, notch: { width: 16, depth: 4 }, magnets: { ...mag, pivot } }, a = autoSizes(input, 'hardwood', true);
+    assert.ok(a.lipHeight === 0 && a.problems.length === 0 && a.wall < 16, JSON.stringify(a));
+  }
+  assert.deepEqual(fitOption({ ...box, lipHeight: 4, magnets: { ...mag, pivot } }, false).set, { lipHeight: 0 });
 });
